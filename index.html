@@ -501,13 +501,14 @@
 
     <div class="legend">
       <div><b class="c-cyan">Pluck:</b> Swipe or fling across the string body.</div>
-      <div><b class="c-amber">Move / Resize:</b> Pinch <b>both ends</b> simultaneously (1 end stays locked).</div>
+      <div><b class="c-amber">Pivot / Rotate:</b> Pinch <b>1 end</b> to rotate around the opposite anchor.</div>
+      <div><b class="c-cyan">Move / Resize:</b> Pinch <b>both ends</b> to move or change pitch.</div>
       <div><b class="c-crimson">Delete:</b> Bring both pinched ends close together (release or hold 0.45s).</div>
       <div><b class="c-emerald">Create:</b> Show <b>both hands</b>, pinch in open space &amp; release.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Pinch both ends to move • Bring ends close to delete • 2 hands in frame to create</div>
+  <div class="hint" id="bottomHint">Pinch 1 end to pivot • Pinch both ends to move/delete • 2 hands to create</div>
 
   <script>
     (() => {
@@ -582,6 +583,7 @@
       let rings = [];
       let createPreview = null; // { kind: 'hand'|'touch', ax, ay, bx, by }
       let handCreateHoldSec = 0;
+      let wallGlowAlpha = 0;
 
       // Actors: tracked hands (spatial IDs) + touch pointers
       const handActors = new Map();
@@ -595,6 +597,31 @@
       let handsDetector = null;
       let cameraReady = false;
       let isSendingFrame = false;
+
+      // ---------- SAFE SCREEN BOUNDS (NO OFF-SCREEN ENDPOINTS) ----------
+      function getSafeBounds() {
+        const left = 26;
+        const right = Math.max(left + 60, cw - 34); // clears Samsung Edge handle
+        const top = 66; // clears top HUD pills
+        const bottom = Math.max(top + 60, ch - 54); // clears bottom hint pill
+        return { left, right, top, bottom };
+      }
+
+      function clampPoint(x, y) {
+        const b = getSafeBounds();
+        const cx = Math.max(b.left, Math.min(b.right, x));
+        const cy = Math.max(b.top, Math.min(b.bottom, y));
+        const hit = Math.abs(cx - x) > 0.5 || Math.abs(cy - y) > 0.5;
+        return { x: cx, y: cy, hit };
+      }
+
+      function clampStringToBounds(s) {
+        const a = clampPoint(s.ax, s.ay);
+        const b = clampPoint(s.bx, s.by);
+        s.ax = a.x; s.ay = a.y;
+        s.bx = b.x; s.by = b.y;
+        return a.hit || b.hit;
+      }
 
       // ---------- AUDIO ENGINE ----------
       let audioCtx = null;
@@ -639,7 +666,6 @@
         const minLen = 70;
         const maxLen = Math.min(cw, ch) * 0.88;
         const t = Math.max(0, Math.min(1, (lenPx - minLen) / Math.max(120, maxLen - minLen)));
-        // Shorter string = higher pitch (C6 = 84 down to C3 = 48)
         const rawMidi = 84 - t * 36;
         const intervals = SCALES[settings.scale];
         let midi = rawMidi;
@@ -744,7 +770,6 @@
           osc1.start(now); osc2.start(now);
           osc1.stop(now + 2.25); osc2.stop(now + 2.25);
         } else {
-          // Neon Bell (FM)
           const carrier = audioCtx.createOscillator();
           const mod = audioCtx.createOscillator();
           const modGain = audioCtx.createGain();
@@ -819,11 +844,14 @@
 
       // ---------- STRINGS ----------
       function createString(ax, ay, bx, by, hueOffset = 0) {
-        const len = Math.hypot(bx - ax, by - ay);
+        const ca = clampPoint(ax, ay);
+        const cb = clampPoint(bx, by);
+        const len = Math.hypot(cb.x - ca.x, cb.y - ca.y);
         const pitch = lengthToPitch(len);
         const s = {
           id: nextStringId++,
-          ax, ay, bx, by,
+          ax: ca.x, ay: ca.y,
+          bx: cb.x, by: cb.y,
           amp: 0,
           phase: 0,
           glow: 0,
@@ -832,6 +860,7 @@
           cooldowns: new Map(),
           singleGrabEnd: null,
           singleGrabActor: null,
+          pivotLen: null,
           bothGrabbed: false,
           inDeleteZone: false,
           deleteTimer: 0,
@@ -844,29 +873,34 @@
 
       function resetStarterStrings() {
         strings = [];
-        const cx = cw * 0.5;
-        const spanBase = Math.min(cw * 0.76, 360);
-        const yTop = ch * 0.32;
-        const yMid = ch * 0.50;
-        const yBot = ch * 0.68;
+        const b = getSafeBounds();
+        const cx = (b.left + b.right) * 0.5;
+        const safeW = b.right - b.left;
+        const safeH = b.bottom - b.top;
+        const spanBase = Math.min(safeW * 0.86, 340);
 
-        createString(cx - spanBase * 0.32, yTop, cx + spanBase * 0.32, yTop, 0);
-        createString(cx - spanBase * 0.43, yMid, cx + spanBase * 0.43, yMid, 1);
-        createString(cx - spanBase * 0.52, yBot, cx + spanBase * 0.52, yBot, 2);
+        createString(cx - spanBase * 0.30, b.top + safeH * 0.24, cx + spanBase * 0.30, b.top + safeH * 0.24, 0);
+        createString(cx - spanBase * 0.40, b.top + safeH * 0.50, cx + spanBase * 0.40, b.top + safeH * 0.50, 1);
+        createString(cx - spanBase * 0.48, b.top + safeH * 0.76, cx + spanBase * 0.48, b.top + safeH * 0.76, 2);
       }
 
       function addRandomString() {
-        const cx = cw * 0.5 + (Math.random() - 0.5) * 60;
-        const cy = ch * (0.26 + Math.random() * 0.48);
-        const half = Math.min(cw * 0.38, 95 + Math.random() * 85);
-        const angle = (Math.random() - 0.5) * 0.35;
+        const b = getSafeBounds();
+        const safeW = b.right - b.left;
+        const safeH = b.bottom - b.top;
+        const cx = b.left + safeW * (0.35 + Math.random() * 0.30);
+        const cy = b.top + safeH * (0.20 + Math.random() * 0.60);
+        const half = Math.min(safeW * 0.40, 85 + Math.random() * 75);
+        const angle = (Math.random() - 0.5) * 0.4;
         const dx = Math.cos(angle) * half;
         const dy = Math.sin(angle) * half;
         const s = createString(cx - dx, cy - dy, cx + dx, cy + dy, strings.length);
-        const pitch = lengthToPitch(half * 2);
-        playCreateSfx(pitch.freq);
-        spawnSparks(cx, cy, '#10b981', 14);
-        pluckString(s, cx, cy, 0.55);
+        const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+        playCreateSfx(lengthToPitch(len).freq);
+        const mx = (s.ax + s.bx) * 0.5;
+        const my = (s.ay + s.by) * 0.5;
+        spawnSparks(mx, my, '#10b981', 14);
+        pluckString(s, mx, my, 0.55);
       }
 
       function deleteString(s) {
@@ -1071,7 +1105,6 @@
         const tr = getVideoTransform();
         const rawList = results.multiHandLandmarks || [];
 
-        // Parse hands and reject overlapping duplicate detections of the same single hand
         const detections = [];
         for (const lm of rawList) {
           const thumb = mapLandmark(lm[4], tr);
@@ -1101,7 +1134,6 @@
           });
         }
 
-        // Exact number of physically distinct hands visible right now
         liveHandCount = detections.length;
 
         if (cameraReady) {
@@ -1110,12 +1142,11 @@
           else setStatus('ok', '2 Hands Detected');
         }
 
-        // Reset frame-visibility flag
         for (const actor of handActors.values()) {
           actor.seenInLatestFrame = false;
         }
 
-        // Greedy nearest-neighbor matching (prevents Left/Right label-flip ghosts!)
+        // Greedy nearest-neighbor matching (prevents Left/Right label-flip ghosts)
         const existing = Array.from(handActors.values());
         const usedActorIds = new Set();
         const usedDetIdx = new Set();
@@ -1139,7 +1170,6 @@
           matched.set(p.i, p.actor);
         }
 
-        // Update matched hands and create new actors for unmatched detections
         for (let i = 0; i < detections.length; i++) {
           const det = detections[i];
           let actor = matched.get(i);
@@ -1178,7 +1208,6 @@
           actor.seenInLatestFrame = true;
           actor.landmarks = det.landmarks;
 
-          // Hysteresis + 140ms release grace timer
           if (!actor.rawPinch && det.ratio < PINCH_ENTER_RATIO) actor.rawPinch = true;
           else if (actor.rawPinch && det.ratio > PINCH_EXIT_RATIO) actor.rawPinch = false;
 
@@ -1190,12 +1219,10 @@
           }
         }
 
-        // Strict clause: if fewer than 2 hands are in frame, immediately cancel any hand creation
         if (liveHandCount < 2) {
           cancelHandCreation();
         }
 
-        // Expire hands missing for > 220ms (fromExpiry = true so they never spawn a string)
         for (const [id, actor] of handActors.entries()) {
           if (!actor.seenInLatestFrame && now - actor.lastSeen > 220) {
             releaseActor(actor, true);
@@ -1262,7 +1289,7 @@
         return arr;
       }
 
-      // ---------- INTERACTION LOGIC (STRICT TWO-END & TWO-HAND) ----------
+      // ---------- INTERACTION LOGIC (PIVOT + TWO-END + SAFE BOUNDS) ----------
       function findEndpointClaim(actor) {
         const radius = actor.kind === 'hand' ? 54 : 46;
         const claimed = new Set();
@@ -1275,6 +1302,7 @@
           }
         }
 
+        const clamped = clampPoint(actor.pinchX, actor.pinchY);
         let best = null;
         let bestScore = Infinity;
 
@@ -1285,7 +1313,7 @@
           ];
           for (const ep of ends) {
             if (claimed.has(`${s.id}:${ep.end}`)) continue;
-            const d = Math.hypot(actor.pinchX - ep.x, actor.pinchY - ep.y);
+            const d = Math.hypot(clamped.x - ep.x, clamped.y - ep.y);
             if (d <= radius) {
               const score = partnerStrings.has(s.id) ? d * 0.72 : d;
               if (score < bestScore) {
@@ -1307,7 +1335,6 @@
             deleteString(s);
           }
         } else if (actor.grab.type === 'create' && createPreview && createPreview.kind === actor.kind) {
-          // Strict 2-hand clause: only commit if cleanly unpinched while BOTH hands are live in frame
           const canCommit = !fromExpiry && (
             actor.kind === 'touch' || (actor.kind === 'hand' && liveHandCount >= 2)
           );
@@ -1323,7 +1350,6 @@
             }
           }
 
-          // Consume partner creator so lifting second hand/finger won't re-trigger
           for (const other of getAllActors()) {
             if (other.id !== actor.id && other.kind === actor.kind && other.grab && other.grab.type === 'create') {
               other.grab = { type: 'consumed' };
@@ -1337,8 +1363,8 @@
 
       function updateInteractions(dt) {
         const now = performance.now();
+        let anyWallHit = false;
 
-        // Safety fallback if camera frames pause
         if (settings.mode === 'hand' && now - lastHandFrameTime > 450) {
           liveHandCount = 0;
           cancelHandCreation();
@@ -1354,7 +1380,6 @@
               actor.grab = { type: 'endpoint', stringId: ep.stringId, end: ep.end };
               vibrate(12);
             } else {
-              // Empty space or string middle — strictly NEVER grabs the string
               actor.grab = { type: 'empty' };
             }
           } else if (!actor.isPinching && actor.wasPinching) {
@@ -1363,7 +1388,7 @@
           actor.wasPinching = actor.isPinching;
         }
 
-        // 2. Two-end string manipulation & single-end lock indicator (same input kind only)
+        // 2. Endpoint manipulation: BOTH ends (move/resize/delete) OR 1 end (pivot/rotate)
         const stringsToDelete = [];
         for (const s of strings) {
           let actorA = null;
@@ -1379,16 +1404,26 @@
             (actorA.kind === 'touch' || liveHandCount >= 2);
 
           if (validPair) {
+            // BOTH endpoints pinched -> free move, rotate, resize, or delete (clamped inside safe bounds)
             s.bothGrabbed = true;
             s.singleGrabEnd = null;
             s.singleGrabActor = null;
-            s.ax += (actorA.pinchX - s.ax) * 0.45;
-            s.ay += (actorA.pinchY - s.ay) * 0.45;
-            s.bx += (actorB.pinchX - s.bx) * 0.45;
-            s.by += (actorB.pinchY - s.by) * 0.45;
+            s.pivotLen = null;
+
+            const targetA = clampPoint(actorA.pinchX, actorA.pinchY);
+            const targetB = clampPoint(actorB.pinchX, actorB.pinchY);
+            if (targetA.hit || targetB.hit) anyWallHit = true;
+
+            s.ax += (targetA.x - s.ax) * 0.45;
+            s.ay += (targetA.y - s.ay) * 0.45;
+            s.bx += (targetB.x - s.bx) * 0.45;
+            s.by += (targetB.y - s.by) * 0.45;
+            clampStringToBounds(s);
 
             const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+            const rawHandDist = Math.hypot(actorA.pinchX - actorB.pinchX, actorA.pinchY - actorB.pinchY);
             const pitch = lengthToPitch(len);
+
             if (pitch.midi !== s.lastMidi && len >= settings.deleteDist) {
               s.lastMidi = pitch.midi;
               playTick(pitch.freq);
@@ -1396,7 +1431,8 @@
               vibrate(6);
             }
 
-            if (len < settings.deleteDist) {
+            // Require BOTH string length AND actual hands to be close (hitting a wall won't false-delete)
+            if (len < settings.deleteDist && rawHandDist < settings.deleteDist + 18) {
               s.inDeleteZone = true;
               s.deleteTimer += dt;
               s.deleteProgress = Math.min(1, s.deleteTimer / DELETE_HOLD_SEC);
@@ -1409,25 +1445,79 @@
               s.deleteProgress = 0;
             }
           } else if (actorA || actorB) {
-            // ONLY 1 endpoint pinched -> 100% LOCKED IN PLACE
+            // 1 endpoint pinched -> PIVOT / ROTATE around the opposite fixed endpoint
+            const movingEnd = actorA ? 'a' : 'b';
+            const activeActor = actorA || actorB;
+
+            if (s.singleGrabEnd !== movingEnd || s.pivotLen === null) {
+              s.pivotLen = Math.max(settings.deleteDist + 12, Math.hypot(s.bx - s.ax, s.by - s.ay));
+            }
+
             s.bothGrabbed = false;
-            s.singleGrabEnd = actorA ? 'a' : 'b';
-            s.singleGrabActor = actorA || actorB;
+            s.singleGrabEnd = movingEnd;
+            s.singleGrabActor = activeActor;
             s.inDeleteZone = false;
             s.deleteTimer = 0;
             s.deleteProgress = 0;
+
+            const pivotX = movingEnd === 'a' ? s.bx : s.ax;
+            const pivotY = movingEnd === 'a' ? s.by : s.ay;
+            const curX = movingEnd === 'a' ? s.ax : s.bx;
+            const curY = movingEnd === 'a' ? s.ay : s.by;
+
+            const clampedHand = clampPoint(activeActor.pinchX, activeActor.pinchY);
+            if (clampedHand.hit) anyWallHit = true;
+
+            const dx = clampedHand.x - pivotX;
+            const dy = clampedHand.y - pivotY;
+            if (Math.hypot(dx, dy) > 16) {
+              const targetAngle = Math.atan2(dy, dx);
+              const curAngle = Math.atan2(curY - pivotY, curX - pivotX);
+              let diff = targetAngle - curAngle;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              const nextAngle = curAngle + diff * 0.42;
+
+              const rawMx = pivotX + Math.cos(nextAngle) * s.pivotLen;
+              const rawMy = pivotY + Math.sin(nextAngle) * s.pivotLen;
+              const clampedM = clampPoint(rawMx, rawMy);
+
+              // If the rotating end hits a screen edge, gently slide the pivot inward
+              // so the string stays on screen and preserves its length/pitch
+              const shiftX = clampedM.x - rawMx;
+              const shiftY = clampedM.y - rawMy;
+              if (clampedM.hit) anyWallHit = true;
+
+              const clampedP = clampPoint(pivotX + shiftX, pivotY + shiftY);
+              const finalM = clampPoint(
+                clampedP.x + Math.cos(nextAngle) * s.pivotLen,
+                clampedP.y + Math.sin(nextAngle) * s.pivotLen
+              );
+              if (finalM.hit || clampedP.hit) anyWallHit = true;
+
+              if (movingEnd === 'a') {
+                s.ax = finalM.x; s.ay = finalM.y;
+                s.bx = clampedP.x; s.by = clampedP.y;
+              } else {
+                s.bx = finalM.x; s.by = finalM.y;
+                s.ax = clampedP.x; s.ay = clampedP.y;
+              }
+            }
+            clampStringToBounds(s);
           } else {
             s.bothGrabbed = false;
             s.singleGrabEnd = null;
             s.singleGrabActor = null;
+            s.pivotLen = null;
             s.inDeleteZone = false;
             s.deleteTimer = 0;
             s.deleteProgress = 0;
+            clampStringToBounds(s);
           }
         }
         stringsToDelete.forEach(deleteString);
 
-        // 3. String Creation — STRICTLY gated to 2 live hands (Hand Mode) or 2 fingers (Touch Mode)
+        // 3. String Creation — STRICTLY 2 live hands (Hand Mode) or 2 fingers (Touch Mode)
         const emptyHands = Array.from(handActors.values()).filter(
           a => a.seenInLatestFrame && a.isPinching && a.grab && (a.grab.type === 'empty' || a.grab.type === 'create')
         );
@@ -1445,10 +1535,13 @@
             if (handCreateHoldSec >= CREATE_CONFIRM_SEC) {
               h1.grab.type = 'create';
               h2.grab.type = 'create';
+              const p1 = clampPoint(h1.pinchX, h1.pinchY);
+              const p2 = clampPoint(h2.pinchX, h2.pinchY);
+              if (p1.hit || p2.hit) anyWallHit = true;
               createPreview = {
                 kind: 'hand',
-                ax: h1.pinchX, ay: h1.pinchY,
-                bx: h2.pinchX, by: h2.pinchY
+                ax: p1.x, ay: p1.y,
+                bx: p2.x, by: p2.y
               };
             }
           }
@@ -1461,21 +1554,26 @@
           }
         }
 
-        // Touch-only 2-finger creation (never mixes with hands)
         if (!createPreview || createPreview.kind === 'touch') {
           if (emptyTouches.length >= 2) {
             const [t1, t2] = emptyTouches;
             t1.grab.type = 'create';
             t2.grab.type = 'create';
+            const p1 = clampPoint(t1.pinchX, t1.pinchY);
+            const p2 = clampPoint(t2.pinchX, t2.pinchY);
+            if (p1.hit || p2.hit) anyWallHit = true;
             createPreview = {
               kind: 'touch',
-              ax: t1.pinchX, ay: t1.pinchY,
-              bx: t2.pinchX, by: t2.pinchY
+              ax: p1.x, ay: p1.y,
+              bx: p2.x, by: p2.y
             };
           } else if (createPreview && createPreview.kind === 'touch') {
             createPreview = null;
           }
         }
+
+        // Smooth wall boundary feedback alpha
+        wallGlowAlpha += ((anyWallHit ? 0.65 : 0) - wallGlowAlpha) * Math.min(1, dt * 10);
 
         // 4. Swipe & Fling plucking (only when NOT grabbing endpoints or creating)
         const sensFactor = 1.65 - settings.sensitivity * 0.11;
@@ -1492,11 +1590,10 @@
           let bestFlingDist = 74;
 
           for (const s of strings) {
-            if (s.bothGrabbed) continue;
+            if (s.bothGrabbed || s.singleGrabEnd) continue;
             const lastPluck = s.cooldowns.get(actor.id) || 0;
             if (now - lastPluck < 155) continue;
 
-            // A) Direct swipe crossing the string body
             const hit = segIntersect(actor.prevX, actor.prevY, actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
             if (hit && actor.speed >= swipeMinSpeed) {
               s.cooldowns.set(actor.id, now);
@@ -1504,7 +1601,6 @@
               continue;
             }
 
-            // B) Open-hand air fling near a string
             if (actor.kind === 'hand' && actor.speed >= flingMinSpeed) {
               const near = distToSegment(actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
               if (near.dist < bestFlingDist) {
@@ -1570,6 +1666,19 @@
           }
           ctx.stroke();
         }
+
+        // Subtle safe-zone border glow when an endpoint bumps the screen edge
+        if (wallGlowAlpha > 0.02) {
+          const b = getSafeBounds();
+          ctx.save();
+          ctx.setLineDash([8, 6]);
+          ctx.strokeStyle = `rgba(34, 211, 238, ${wallGlowAlpha * 0.55})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(b.left - 8, b.top - 8, (b.right - b.left) + 16, (b.bottom - b.top) + 16, 14);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       function drawStrings(dt, now) {
@@ -1595,11 +1704,25 @@
           else if (s.bothGrabbed) baseColor = '#38bdf8';
           else if (s.singleGrabEnd) baseColor = '#f59e0b';
 
-          if (settings.showHitZones && !s.bothGrabbed) {
-            const r = settings.mode === 'hand' ? 42 : 34;
+          // Subtle orbit guide ring while pivoting on 1 end
+          if (s.singleGrabEnd) {
+            const px = s.singleGrabEnd === 'a' ? s.bx : s.ax;
+            const py = s.singleGrabEnd === 'a' ? s.by : s.ay;
+            ctx.save();
+            ctx.setLineDash([4, 6]);
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.22)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(px, py, len, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (settings.showHitZones && !s.bothGrabbed && !s.singleGrabEnd) {
+            const r = settings.mode === 'hand' ? 40 : 32;
             ctx.save();
             ctx.setLineDash([4, 5]);
-            ctx.strokeStyle = s.singleGrabEnd ? 'rgba(245, 158, 11, 0.42)' : 'rgba(34, 211, 238, 0.22)';
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
             ctx.lineWidth = 1.2;
             ctx.beginPath();
             ctx.arc(s.ax, s.ay, r, 0, Math.PI * 2);
@@ -1656,14 +1779,14 @@
 
           const drawEnd = (x, y, endKey) => {
             const isHeld = s.bothGrabbed || s.singleGrabEnd === endKey;
-            const isWaitingOther = s.singleGrabEnd && s.singleGrabEnd !== endKey;
+            const isPivotAnchor = s.singleGrabEnd && s.singleGrabEnd !== endKey;
 
             ctx.save();
             ctx.beginPath();
-            ctx.arc(x, y, isHeld ? 10 : 7, 0, Math.PI * 2);
-            ctx.fillStyle = s.inDeleteZone ? '#ef4444' : isHeld ? '#fbbf24' : baseColor;
+            ctx.arc(x, y, isHeld ? 10 : 7.5, 0, Math.PI * 2);
+            ctx.fillStyle = s.inDeleteZone ? '#ef4444' : isHeld ? '#fbbf24' : isPivotAnchor ? '#22d3ee' : baseColor;
             ctx.shadowColor = ctx.fillStyle;
-            ctx.shadowBlur = isHeld ? 16 : 10;
+            ctx.shadowBlur = isHeld || isPivotAnchor ? 16 : 10;
             ctx.fill();
 
             ctx.beginPath();
@@ -1671,35 +1794,20 @@
             ctx.fillStyle = '#ffffff';
             ctx.fill();
 
-            if (isWaitingOther) {
-              const ringR = 16 + pulse * 14;
+            if (isPivotAnchor) {
+              // Anchor crosshair ring indicating this end is the fixed pivot
               ctx.beginPath();
-              ctx.arc(x, y, ringR, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(245, 158, 11, ${0.9 - pulse * 0.5})`;
-              ctx.lineWidth = 2.2;
+              ctx.arc(x, y, 15 + pulse * 4, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+              ctx.lineWidth = 2;
               ctx.stroke();
-
-              drawTag(x, y - 28, 'PINCH OTHER END', '#f59e0b');
+              drawTag(x, y - 26, 'PIVOT', '#22d3ee');
             }
             ctx.restore();
           };
 
           drawEnd(s.ax, s.ay, 'a');
           drawEnd(s.bx, s.by, 'b');
-
-          if (s.singleGrabEnd && s.singleGrabActor) {
-            const ex = s.singleGrabEnd === 'a' ? s.ax : s.bx;
-            const ey = s.singleGrabEnd === 'a' ? s.ay : s.by;
-            ctx.save();
-            ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(ex, ey);
-            ctx.lineTo(s.singleGrabActor.pinchX, s.singleGrabActor.pinchY);
-            ctx.stroke();
-            ctx.restore();
-          }
 
           if (s.inDeleteZone) {
             ctx.save();
@@ -1727,6 +1835,9 @@
             drawTag(mx, my - 38, 'RELEASE OR HOLD TO DELETE', '#ef4444');
           } else if (s.bothGrabbed) {
             drawTag(mx, my - 22, `${pitch.name} · ${Math.round(pitch.freq)}Hz · ${Math.round(len)}px`, '#22d3ee');
+          } else if (s.singleGrabEnd) {
+            const deg = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360);
+            drawTag(mx, my - 22, `ROTATING · ${deg}° · ${pitch.name}`, '#f59e0b');
           } else {
             ctx.save();
             ctx.font = '600 11px ui-monospace, monospace';
@@ -1804,8 +1915,9 @@
             ctx.fill();
 
             if (actor.isPinching) {
+              const cp = clampPoint(actor.pinchX, actor.pinchY);
               ctx.beginPath();
-              ctx.arc(actor.pinchX, actor.pinchY, 16, 0, Math.PI * 2);
+              ctx.arc(cp.x, cp.y, 16, 0, Math.PI * 2);
               ctx.strokeStyle = '#fbbf24';
               ctx.lineWidth = 2.2;
               ctx.stroke();
@@ -1936,8 +2048,8 @@
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
         bottomHint.textContent = isHand
-          ? 'Pinch both ends to move • Bring ends close to delete • 2 hands in frame to create'
-          : 'Touch both ends to move • Two fingers in space to create • Swipe to strum';
+          ? 'Pinch 1 end to pivot • Pinch both ends to move/delete • 2 hands to create'
+          : 'Touch 1 end to pivot • Touch both ends to move/delete • 2 fingers to create';
 
         if (isHand) {
           startCamera();
@@ -2001,6 +2113,7 @@
           for (const s of strings) {
             s.ax *= sx; s.ay *= sy;
             s.bx *= sx; s.by *= sy;
+            clampStringToBounds(s);
           }
         }
       }
