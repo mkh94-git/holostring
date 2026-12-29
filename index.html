@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v2</title>
+  <title>HoloHub — Living Orb v3</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -375,7 +375,7 @@
       <div class="pill">
         <span class="dot warn" id="statusDot"></span>
         <span id="statusText">Starting Camera...</span>
-        <span class="ver-tag">ORB v2</span>
+        <span class="ver-tag">ORB v3</span>
       </div>
     </div>
     <div class="hud-group">
@@ -455,21 +455,21 @@
     </div>
 
     <div class="legend">
-      <div><b>Move Hand:</b> Directly pan &amp; spin the centered 3D orb.</div>
-      <div><b>Hold Hand Nearby:</b> A living energy ray reaches out toward your finger.</div>
-      <div><b>Pinch ([I] + [T]):</b> Instantly brake &amp; stop the orb.</div>
+      <div><b>Bring Hand Close:</b> The mesh facing your palm pulses &amp; swells with energy.</div>
+      <div><b>Move Hand:</b> Spin the centered 3D orb in any direction.</div>
+      <div><b>Pinch ([I] + [T]):</b> Instantly brake &amp; lock the orb.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Move hand to spin • Hold finger nearby for energy ray • Pinch to stop</div>
+  <div class="hint" id="bottomHint">Bring hand close to pulse • Move hand to spin • Pinch to stop</div>
 
   <script>
     (() => {
       // ---------- THEMES & SETTINGS ----------
       const STORAGE_KEY = 'holohub_settings';
       const THEMES = {
-        cyan:    { name: 'Cyber Cyan',     primary: '#22d3ee', secondary: '#a855f7', pRgb: [34, 211, 238],  sRgb: [168, 85, 247] },
-        jarvis:  { name: 'Jarvis Gold',    primary: '#f59e0b', secondary: '#38bdf8', pRgb: [245, 158, 11],  sRgb: [56, 189, 248] },
+        cyan:    { name: 'Cyber Cyan',     primary: '#22d3ee', secondary: '#38bdf8', pRgb: [34, 211, 238],  sRgb: [56, 189, 248] },
+        jarvis:  { name: 'Jarvis Gold',    primary: '#f59e0b', secondary: '#fde047', pRgb: [245, 158, 11],  sRgb: [253, 224, 71] },
         emerald: { name: 'Matrix Emerald', primary: '#10b981', secondary: '#22d3ee', pRgb: [16, 185, 129],  sRgb: [34, 211, 238] },
         synth:   { name: 'Synthwave',      primary: '#c084fc', secondary: '#f472b6', pRgb: [192, 132, 252], sRgb: [244, 114, 182] },
         crimson: { name: 'Core Crimson',   primary: '#f43f5e', secondary: '#fb923c', pRgb: [244, 63, 94],   sRgb: [251, 146, 60] }
@@ -614,7 +614,7 @@
         ];
       }
 
-      // ---------- GEODESIC ICOSPHERE GENERATOR ----------
+      // ---------- SINGLE GEODESIC ICOSPHERE ----------
       function buildIcosphere(subdivisions) {
         const t = (1 + Math.sqrt(5)) / 2;
         const verts = [
@@ -659,7 +659,6 @@
           faces = next;
         }
 
-        // Deduplicated unique edge list
         const edgeSet = new Set();
         const edges = [];
         for (const [a, b, c] of faces) {
@@ -674,39 +673,31 @@
         return { verts, edges };
       }
 
-      const outerShell = buildIcosphere(2); // 162 verts, 480 edges
-      const innerShell = buildIcosphere(1); // 42 verts, 120 edges
+      const mainShell = buildIcosphere(2); // 162 verts, 480 edges
 
-      // ---------- ORB STATE (ALWAYS CENTER-LOCKED) ----------
+      // ---------- ORB STATE (ALWAYS CENTER-LOCKED, 50% SIZE) ----------
       let cw = window.innerWidth;
       let ch = window.innerHeight;
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       const orb = {
-        radius: 105,
+        radius: 58,
         quat: qFromAxisAngle(0.3, 1, 0.1, 0.4),
-        innerQuat: [0, 0, 0, 1],
         spinVelX: 0,
         spinVelY: 0.22,
         braked: false,
         brakeFlash: 0,
         postBrakeUntil: 0,
         lastInteractAt: 0,
-        // Ray state (smoothed target & fade)
-        rayAlpha: 0,
-        rayX: cw * 0.5,
-        rayY: ch * 0.5,
-        rayStrength: 0,
-        rayDirX: 0,
-        rayDirY: 0,
-        rayMotes: Array.from({ length: 12 }, (_, i) => ({
-          t: i / 12,
-          speed: 0.45 + Math.random() * 0.55,
-          offset: (Math.random() - 0.5) * 14
-        }))
+        // Whole-hand magnetic proximity pulse state
+        pulseStrength: 0, // 0 (out of range -> normal sphere) -> 1 (hand close -> pulsing bulge)
+        pullDirX: 0,
+        pullDirY: 0,
+        handX: cw * 0.5,
+        handY: ch * 0.5
       };
 
-      // ---------- HAND TRACKING (EDGE-SAFE v6 ENGINE) ----------
+      // ---------- HAND TRACKING (EDGE-SAFE ENGINE) ----------
       const PINCH_ENTER_RATIO = 0.34;
       const PINCH_EXIT_RATIO = 0.48;
       const PINCH_ENTER_DEBOUNCE_MS = 50;
@@ -722,7 +713,6 @@
       let liveHandCount = 0;
       let lastHandFrameTime = 0;
 
-      // Touch fallback
       const activeTouches = new Map();
 
       let stream = null;
@@ -888,6 +878,7 @@
           }
           if (palmPx < MIN_SCALE_VIDEO_PX) continue;
 
+          // Anchor to the whole hand / palm center (average of wrist & knuckles, or visible centroid)
           let palmX, palmY;
           if (lmVisible[0] && lmVisible[5] && lmVisible[9] && lmVisible[17]) {
             palmX = (mapped[0].x + mapped[5].x + mapped[9].x + mapped[17].x) * 0.25;
@@ -909,16 +900,11 @@
           const palmScreenPx = palmPx * tr.scale;
           const ratio = (thumbVisible && indexVisible) ? (pinchPx / Math.max(12, palmPx)) : 2.0;
 
-          // Preferred ray target: index tip if visible, else visible palm centroid
-          const targetX = indexVisible ? index.x : palmX;
-          const targetY = indexVisible ? index.y : palmY;
-
           detections.push({
             thumb, index, thumbVisible, indexVisible,
             pinchX: (thumb.x + index.x) * 0.5,
             pinchY: (thumb.y + index.y) * 0.5,
             palmX, palmY,
-            targetX, targetY,
             ratio, pinchScreenPx, palmScreenPx,
             landmarks: mapped,
             lmVisible
@@ -972,7 +958,6 @@
               pinchX: det.pinchX, pinchY: det.pinchY,
               palmX: det.palmX, palmY: det.palmY,
               prevPalmX: det.palmX, prevPalmY: det.palmY,
-              targetX: det.targetX, targetY: det.targetY,
               moveDx: 0, moveDy: 0,
               moveDt: 0.033,
               pinchRatio: det.ratio,
@@ -1020,9 +1005,6 @@
             actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.30, 0.85);
             actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.30, 0.85);
           }
-
-          actor.targetX = det.indexVisible ? actor.x : actor.palmX;
-          actor.targetY = det.indexVisible ? actor.y : actor.palmY;
 
           if (det.thumbVisible && det.indexVisible) {
             actor.pinchX = (actor.x + actor.thumbX) * 0.5;
@@ -1139,7 +1121,8 @@
       function updatePhysics(dt, now) {
         const cx = cw * 0.5;
         const cy = ch * 0.5;
-        orb.radius = Math.max(82, Math.min(cw, ch) * 0.26);
+        // 50% smaller sphere (matches old inner sphere size)
+        orb.radius = Math.max(46, Math.min(cw, ch) * 0.145);
 
         if (settings.mode === 'hand' && now - lastHandFrameTime > 450) {
           liveHandCount = 0;
@@ -1148,7 +1131,7 @@
         const hands = settings.mode === 'hand' ? Array.from(handActors.values()) : [];
         const sensGain = 0.0075 + settings.spinSensitivity * 0.0022;
 
-        // 1. Check pinch-brake across hands & 2-finger touch
+        // 1. Pinch-brake across hands & 2-finger touch
         let anyBrake = activeTouches.size >= 2;
         for (const actor of hands) {
           if (actor.isPinching) {
@@ -1159,49 +1142,56 @@
               vibrate(14);
             }
           } else if (actor.wasPinching) {
-            // Short release buffer so opening your fingers doesn't accidentally spin the orb
             orb.postBrakeUntil = now + 220;
           }
           actor.wasPinching = actor.isPinching;
         }
         orb.braked = anyBrake;
 
-        // 2. Find closest hand/finger for the subtle living ray
-        let rayCandidate = null;
+        // 2. Whole-hand magnetic proximity zone (anchored to PALM center, not index tip)
+        const pulseRange = Math.max(orb.radius * 3.1, Math.min(cw, ch) * 0.44);
+        let closestPalm = null;
         let closestDist = Infinity;
 
         for (const actor of hands) {
-          const d = Math.hypot(actor.targetX - cx, actor.targetY - cy);
+          const d = Math.hypot(actor.palmX - cx, actor.palmY - cy);
           if (d < closestDist) {
             closestDist = d;
-            rayCandidate = { x: actor.targetX, y: actor.targetY, dist: d };
+            closestPalm = { x: actor.palmX, y: actor.palmY, dist: d };
           }
         }
-        if (!rayCandidate && activeTouches.size === 1) {
+        if (!closestPalm && activeTouches.size === 1) {
           const t = activeTouches.values().next().value;
           const d = Math.hypot(t.x - cx, t.y - cy);
-          rayCandidate = { x: t.x, y: t.y, dist: d };
+          closestPalm = { x: t.x, y: t.y, dist: d };
         }
 
-        if (rayCandidate) {
+        if (closestPalm && closestPalm.dist < pulseRange) {
           orb.lastInteractAt = now;
-          const dx = rayCandidate.x - cx;
-          const dy = rayCandidate.y - cy;
+          const dx = closestPalm.x - cx;
+          const dy = closestPalm.y - cy;
           const d = Math.hypot(dx, dy) || 1;
-          orb.rayX += (rayCandidate.x - orb.rayX) * Math.min(1, dt * 16);
-          orb.rayY += (rayCandidate.y - orb.rayY) * Math.min(1, dt * 16);
-          orb.rayDirX = dx / d;
-          orb.rayDirY = dy / d;
+          const dirX = dx / d;
+          const dirY = dy / d;
 
-          // Ray appears cleanly whenever finger is outside core; stronger when closer
-          const maxRayRange = Math.max(cw, ch) * 0.72;
-          const prox = 1 - Math.min(1, Math.max(0, (d - orb.radius) / maxRayRange));
-          const targetAlpha = d > orb.radius * 0.72 ? (0.35 + prox * 0.65) : 0.18;
-          orb.rayAlpha += (targetAlpha - orb.rayAlpha) * Math.min(1, dt * 10);
-          orb.rayStrength += (prox - orb.rayStrength) * Math.min(1, dt * 8);
+          // Smoothly rotate pull direction toward the hand's palm
+          orb.pullDirX += (dirX - orb.pullDirX) * Math.min(1, dt * 12);
+          orb.pullDirY += (dirY - orb.pullDirY) * Math.min(1, dt * 12);
+          const dl = Math.hypot(orb.pullDirX, orb.pullDirY) || 1;
+          orb.pullDirX /= dl;
+          orb.pullDirY /= dl;
+
+          orb.handX += (closestPalm.x - orb.handX) * Math.min(1, dt * 14);
+          orb.handY += (closestPalm.y - orb.handY) * Math.min(1, dt * 14);
+
+          // Stronger pulse as hand comes closer inside the zone; 0 outside pulseRange
+          const normProx = 1 - Math.max(0, Math.min(1, (closestPalm.dist - orb.radius * 0.85) / (pulseRange - orb.radius * 0.85)));
+          const targetStrength = Math.pow(normProx, 0.8);
+          orb.pulseStrength += (targetStrength - orb.pulseStrength) * Math.min(1, dt * 8);
         } else {
-          orb.rayAlpha += (0 - orb.rayAlpha) * Math.min(1, dt * 5.5);
-          orb.rayStrength += (0 - orb.rayStrength) * Math.min(1, dt * 5);
+          // Hand moved away -> smoothly settle back into a normal sphere
+          orb.pulseStrength += (0 - orb.pulseStrength) * Math.min(1, dt * 4.5);
+          if (orb.pulseStrength < 0.005) orb.pulseStrength = 0;
         }
 
         // 3. Direct 1:1 Pan & Spin Control
@@ -1209,7 +1199,6 @@
         const canSpin = !anyBrake && now > orb.postBrakeUntil;
 
         if (canSpin) {
-          // Hand control: smooth direct rotation + momentum
           for (const actor of hands) {
             if (!actor.unprocessedMove) continue;
             actor.unprocessedMove = false;
@@ -1220,24 +1209,17 @@
               activelySpinning = true;
               orb.lastInteractAt = now;
 
-              // Exact screen-aligned 3D trackball step:
-              // move right (+dx) -> rotate +Y; move down (+dy) -> rotate -X
               const angY = actor.moveDx * sensGain;
               const angX = -actor.moveDy * sensGain;
-
               const qY = qFromAxisAngle(0, 1, 0, angY);
               const qX = qFromAxisAngle(1, 0, 0, angX);
               orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
 
-              // Blend into smooth flywheel velocity for inertia after flicking
-              const instVelX = angX / actor.moveDt;
-              const instVelY = angY / actor.moveDt;
-              orb.spinVelX = orb.spinVelX * 0.45 + instVelX * 0.55;
-              orb.spinVelY = orb.spinVelY * 0.45 + instVelY * 0.55;
+              orb.spinVelX = orb.spinVelX * 0.45 + (angX / actor.moveDt) * 0.55;
+              orb.spinVelY = orb.spinVelY * 0.45 + (angY / actor.moveDt) * 0.55;
             }
           }
 
-          // Touch 1-finger control
           if (activeTouches.size === 1) {
             const t = activeTouches.values().next().value;
             if (t.moved && Math.hypot(t.dx, t.dy) > 0.5) {
@@ -1254,7 +1236,6 @@
             }
           }
         } else {
-          // Consume moves while braked so they don't queue up
           for (const actor of hands) actor.unprocessedMove = false;
           for (const t of activeTouches.values()) { t.dx = 0; t.dy = 0; t.moved = false; }
         }
@@ -1267,7 +1248,6 @@
           orb.spinVelX = Math.max(-9, Math.min(9, orb.spinVelX));
           orb.spinVelY = Math.max(-9, Math.min(9, orb.spinVelY));
 
-          // Apply coasting momentum when hand isn't pushing a fresh delta this frame
           if (!activelySpinning) {
             const spinMag = Math.hypot(orb.spinVelX, orb.spinVelY);
             if (spinMag > 0.002) {
@@ -1276,30 +1256,23 @@
             }
           }
 
-          // Smooth friction decay (feels weighty and responsive)
           const damp = Math.pow(0.32, dt);
           orb.spinVelX *= damp;
           orb.spinVelY *= damp;
 
-          // Only resume gentle living idle drift after 2.2s with no hand present
           const idleTime = (now - orb.lastInteractAt) / 1000;
-          if (!rayCandidate && idleTime > 2.2) {
+          if (!closestPalm && idleTime > 2.2) {
             orb.spinVelY += (0.20 - orb.spinVelY) * Math.min(1, dt * 1.2);
             orb.spinVelX *= Math.pow(0.2, dt);
           }
         }
 
-        // Counter-rotating inner core gives lush 3D depth
-        const innerStep = qFromAxisAngle(0.25, -0.8, 0.35, (anyBrake ? 0.08 : 0.45 + Math.hypot(orb.spinVelX, orb.spinVelY) * 0.25) * dt);
-        orb.innerQuat = qNorm(qMul(innerStep, orb.innerQuat));
-
         orb.brakeFlash = Math.max(0, orb.brakeFlash - dt * 2.8);
 
-        // Update top-right state pill
         const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
         if (anyBrake) statePill.textContent = 'LOCKED';
+        else if (orb.pulseStrength > 0.15) statePill.textContent = 'PULSING';
         else if (activelySpinning || speedMag > 0.55) statePill.textContent = 'SPINNING';
-        else if (rayCandidate) statePill.textContent = 'LINKED';
         else statePill.textContent = 'IDLE';
       }
 
@@ -1322,19 +1295,19 @@
             ctx.translate(cw, 0);
             ctx.scale(-1, 1);
           }
-          ctx.globalAlpha = 0.42;
+          ctx.globalAlpha = 0.44;
           ctx.drawImage(video, tr.offsetX, tr.offsetY, tr.drawW, tr.drawH);
           ctx.restore();
 
-          const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, Math.max(cw, ch) * 0.78);
-          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.rayAlpha * 0.08));
+          const grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, Math.max(cw, ch) * 0.78);
+          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.pulseStrength * 0.14));
           grad.addColorStop(0.55, 'rgba(3, 8, 22, 0.62)');
           grad.addColorStop(1, 'rgba(2, 4, 12, 0.90)');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, cw, ch);
         } else {
-          const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, Math.max(cw, ch) * 0.75);
-          grad.addColorStop(0, rgba(th.pRgb, 0.18));
+          const grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, Math.max(cw, ch) * 0.75);
+          grad.addColorStop(0, rgba(th.pRgb, 0.18 + orb.pulseStrength * 0.12));
           grad.addColorStop(0.55, '#060f24');
           grad.addColorStop(1, '#02040d');
           ctx.fillStyle = grad;
@@ -1342,163 +1315,71 @@
         }
       }
 
-      function drawLivingRay(dt, now) {
-        if (orb.rayAlpha < 0.02) return;
-        const th = getTheme();
-        const cx = cw * 0.5;
-        const cy = ch * 0.5;
-        const dx = orb.rayX - cx;
-        const dy = orb.rayY - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist < orb.radius * 0.85) return;
-
-        const ux = dx / dist;
-        const uy = dy / dist;
-        const px = -uy;
-        const py = ux;
-
-        const sx = cx + ux * (orb.radius * 0.96);
-        const sy = cy + uy * (orb.radius * 0.96);
-        const ex = orb.rayX;
-        const ey = orb.rayY;
-        const rayLen = Math.hypot(ex - sx, ey - sy);
-        if (rayLen < 6) return;
-
-        const t = now * 0.001;
-        const a = orb.rayAlpha;
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-
-        // 1. Soft tapered holographic light ray from orb surface toward finger
-        const beamGrad = ctx.createLinearGradient(sx, sy, ex, ey);
-        beamGrad.addColorStop(0, rgba(th.pRgb, 0.75 * a));
-        beamGrad.addColorStop(0.55, rgba(th.sRgb, 0.32 * a));
-        beamGrad.addColorStop(1, rgba(th.pRgb, 0.16 * a));
-
-        ctx.strokeStyle = beamGrad;
-        ctx.lineWidth = 5.5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-
-        // 2. Delicate living filament wave traveling along the ray
-        for (let f = 0; f < 2; f++) {
-          ctx.beginPath();
-          const steps = 18;
-          for (let i = 0; i <= steps; i++) {
-            const frac = i / steps;
-            const env = Math.sin(frac * Math.PI); // pinned at orb surface & fingertip
-            const amp = (4 + 8 * orb.rayStrength) * env * (f === 0 ? 1 : -0.65);
-            const wave = Math.sin(frac * 9 - t * (7.5 + f * 3.2) + f * 2.1) * amp;
-            const x = sx + (ex - sx) * frac + px * wave;
-            const y = sy + (ey - sy) * frac + py * wave;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.strokeStyle = f === 0 ? rgba(th.pRgb, 0.85 * a) : rgba(th.sRgb, 0.55 * a);
-          ctx.lineWidth = f === 0 ? 1.7 : 1.1;
-          ctx.stroke();
-        }
-
-        // 3. Tiny energy motes drifting out from the orb along the ray
-        for (const m of orb.rayMotes) {
-          m.t = (m.t + m.speed * dt) % 1;
-          const env = Math.sin(m.t * Math.PI);
-          const mx = sx + (ex - sx) * m.t + px * m.offset * env;
-          const my = sy + (ey - sy) * m.t + py * m.offset * env;
-          ctx.beginPath();
-          ctx.arc(mx, my, 1.4 + env * 1.4, 0, Math.PI * 2);
-          ctx.fillStyle = rgba(th.pRgb, 0.8 * env * a);
-          ctx.fill();
-        }
-
-        // 4. Bright emission flare on the orb's surface where the ray leaves
-        const flare = ctx.createRadialGradient(sx, sy, 1, sx, sy, 22);
-        flare.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
-        flare.addColorStop(0.4, rgba(th.pRgb, 0.6 * a));
-        flare.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = flare;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 22, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-      }
-
       function drawCenteredOrb(now) {
         const th = getTheme();
         const cx = cw * 0.5;
         const cy = ch * 0.5;
         const t = now * 0.001;
-        const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
-        const breath = Math.sin(t * 2.2) * 0.022;
-        const rBase = orb.radius * (1 + breath) * (orb.braked ? 0.96 : 1);
-        const fov = 520;
+        const pStr = orb.pulseStrength;
+        const breath = Math.sin(t * (2.2 + pStr * 3.5)) * (0.02 + pStr * 0.03);
+        const rBase = orb.radius * (1 + breath) * (orb.braked ? 0.95 : 1);
+        const fov = 480;
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
-        // 1. Deep glowing aura behind sphere
-        const aura = ctx.createRadialGradient(cx, cy, rBase * 0.1, cx, cy, rBase * 1.75);
-        aura.addColorStop(0, rgba(th.pRgb, 0.28));
-        aura.addColorStop(0.45, rgba(th.sRgb, 0.12));
+        // 1. Soft atmospheric halo around sphere
+        const auraR = rBase * (1.85 + pStr * 0.45);
+        const aura = ctx.createRadialGradient(cx, cy, rBase * 0.1, cx, cy, auraR);
+        aura.addColorStop(0, rgba(th.pRgb, 0.30 + pStr * 0.18));
+        aura.addColorStop(0.45, rgba(th.sRgb, 0.12 + pStr * 0.12));
         aura.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(cx, cy, rBase * 1.75, 0, Math.PI * 2);
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 2. Luminous plasma core
-        const coreR = rBase * (0.44 + Math.sin(t * 4.2) * 0.03);
+        // 2. Subtle pulsing energy aura on the user's palm when in range (no beam!)
+        if (pStr > 0.05) {
+          const handPulse = 0.75 + 0.25 * Math.sin(t * 7.5);
+          const handGlowR = (28 + pStr * 34) * handPulse;
+          const handGrad = ctx.createRadialGradient(orb.handX, orb.handY, 2, orb.handX, orb.handY, handGlowR);
+          handGrad.addColorStop(0, rgba(th.pRgb, 0.32 * pStr * handPulse));
+          handGrad.addColorStop(0.55, rgba(th.sRgb, 0.14 * pStr));
+          handGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = handGrad;
+          ctx.beginPath();
+          ctx.arc(orb.handX, orb.handY, handGlowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. Luminous core inside the single sphere
+        const coreR = rBase * (0.48 + Math.sin(t * 4.2) * 0.03 + pStr * 0.08);
         const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR);
         coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        coreGrad.addColorStop(0.28, rgba(th.pRgb, 0.72));
-        coreGrad.addColorStop(0.65, rgba(th.sRgb, 0.25));
+        coreGrad.addColorStop(0.32, rgba(th.pRgb, 0.72));
+        coreGrad.addColorStop(0.7, rgba(th.sRgb, 0.22));
         coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = coreGrad;
         ctx.beginPath();
         ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 3. Inner counter-rotating geodesic energy core
-        const innerR = rBase * 0.56;
-        const innerProj = innerShell.verts.map(([vx, vy, vz]) => {
-          const [rx, ry, rz] = qRotateVec(orb.innerQuat, vx, vy, vz);
-          const p = fov / (fov - rz * innerR * 0.9);
-          return { x: cx + rx * innerR * p, y: cy + ry * innerR * p, z: rz };
-        });
-
-        ctx.lineWidth = 1.0;
-        for (const [a, b] of innerShell.edges) {
-          const pa = innerProj[a], pb = innerProj[b];
-          const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
-          ctx.strokeStyle = orb.braked
-            ? `rgba(251, 191, 36, ${0.12 + depth * 0.35})`
-            : rgba(th.sRgb, 0.10 + depth * 0.42);
-          ctx.beginPath();
-          ctx.moveTo(pa.x, pa.y);
-          ctx.lineTo(pb.x, pb.y);
-          ctx.stroke();
-        }
-
-        // 4. Outer 3D Geodesic Shell with subtle local surface pull toward ray
-        const pullActive = orb.rayAlpha > 0.05;
-        const outerProj = outerShell.verts.map(([vx, vy, vz]) => {
+        // 4. Single Geodesic Sphere with localized magnetic bulge & pulse toward the whole hand
+        const pulseWave = 0.65 + 0.35 * Math.sin(t * 8.0);
+        const projected = mainShell.verts.map(([vx, vy, vz]) => {
           const [rx, ry, rz] = qRotateVec(orb.quat, vx, vy, vz);
-          // Organic breathing ripple
-          let radScale = 1 + 0.025 * Math.sin(vx * 4 + t * 2.4) * Math.cos(vy * 4 - t * 1.9);
-          let localGlow = 0;
+          let radScale = 1 + 0.02 * Math.sin(vx * 4 + t * 2.4) * Math.cos(vy * 4 - t * 1.9);
+          let localCharge = 0;
 
-          // Local magnetic swell on the side facing the finger (sphere center stays fixed!)
-          if (pullActive) {
-            const dot = rx * orb.rayDirX + ry * orb.rayDirY + rz * 0.25;
-            if (dot > 0.45) {
-              const bump = Math.pow((dot - 0.45) / 0.55, 2);
-              radScale += bump * 0.095 * orb.rayAlpha;
-              localGlow = bump * orb.rayAlpha;
+          if (pStr > 0.01) {
+            // Wide cone facing the user's palm so the whole facing area charges & bulges
+            const dot = rx * orb.pullDirX + ry * orb.pullDirY + rz * 0.2;
+            if (dot > 0.15) {
+              const cone = Math.pow((dot - 0.15) / 0.85, 1.75);
+              const ripple = 1 + 0.18 * Math.sin(dot * 10 - t * 9.5);
+              radScale += cone * pStr * 0.42 * pulseWave * ripple;
+              localCharge = Math.min(1, cone * pStr * 1.25);
             }
           }
 
@@ -1508,81 +1389,54 @@
             y: cy + ry * rBase * radScale * p,
             z: rz,
             p,
-            localGlow
+            localCharge
           };
         });
 
-        // Draw geodesic lattice edges (depth-faded so 3D spin is crisp & unmistakable)
-        for (const [a, b] of outerShell.edges) {
-          const pa = outerProj[a], pb = outerProj[b];
+        // Draw geodesic wireframe edges
+        for (const [a, b] of mainShell.edges) {
+          const pa = projected[a], pb = projected[b];
           const zAvg = (pa.z + pb.z) * 0.5;
-          const depth = (zAvg + 1) * 0.5; // 0 back -> 1 front
-          const boost = (pa.localGlow + pb.localGlow) * 0.5;
+          const depth = (zAvg + 1) * 0.5;
+          const charge = (pa.localCharge + pb.localCharge) * 0.5;
 
           if (orb.braked) {
-            ctx.strokeStyle = `rgba(251, 191, 36, ${0.06 + depth * 0.52})`;
+            ctx.strokeStyle = `rgba(251, 191, 36, ${0.08 + depth * 0.56})`;
+          } else if (charge > 0.22) {
+            ctx.strokeStyle = `rgba(224, 249, 255, ${0.22 + charge * 0.72})`;
           } else {
-            const col = zAvg > 0 ? th.pRgb : th.sRgb;
-            ctx.strokeStyle = rgba(col, 0.05 + Math.pow(depth, 1.45) * 0.58 + boost * 0.35);
+            ctx.strokeStyle = rgba(th.pRgb, 0.06 + Math.pow(depth, 1.35) * 0.62 + charge * 0.35);
           }
-          ctx.lineWidth = 0.6 + depth * 1.05 + boost * 0.8;
+          ctx.lineWidth = 0.65 + depth * 1.0 + charge * 1.15;
           ctx.beginPath();
           ctx.moveTo(pa.x, pa.y);
           ctx.lineTo(pb.x, pb.y);
           ctx.stroke();
         }
 
-        // Crisp glowing vertices on front hemisphere
-        for (const pt of outerProj) {
-          if (pt.z < -0.15) continue;
-          const depth = (pt.z + 0.15) / 1.15;
-          const sz = (0.9 + depth * 1.7 + pt.localGlow * 1.6) * pt.p;
+        // Crisp glowing vertices on front hemisphere + charged bulge vertices
+        for (const pt of projected) {
+          if (pt.z < -0.15 && pt.localCharge < 0.2) continue;
+          const depth = Math.max(0, (pt.z + 0.15) / 1.15);
+          const sz = (0.85 + depth * 1.45 + pt.localCharge * 2.1) * pt.p;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, sz, 0, Math.PI * 2);
           ctx.fillStyle = orb.braked
             ? `rgba(254, 240, 138, ${0.25 + depth * 0.75})`
-            : pt.localGlow > 0.3
-              ? `rgba(255, 255, 255, ${0.45 + pt.localGlow * 0.55})`
-              : rgba(th.pRgb, 0.20 + depth * 0.78);
+            : pt.localCharge > 0.28
+              ? `rgba(255, 255, 255, ${0.45 + pt.localCharge * 0.55})`
+              : rgba(th.pRgb, 0.22 + depth * 0.76);
           ctx.fill();
         }
 
-        // 5. True 3D Gyroscopic Ring locked to orb quaternion
-        const ringR = rBase * 1.24;
-        const segments = 64;
-        ctx.beginPath();
-        for (let i = 0; i <= segments; i++) {
-          const ang = (i / segments) * Math.PI * 2;
-          const [rx, ry, rz] = qRotateVec(orb.quat, Math.cos(ang), Math.sin(ang) * 0.18, Math.sin(ang) * 0.98);
-          const p = fov / (fov - rz * ringR * 0.85);
-          const x = cx + rx * ringR * p;
-          const y = cy + ry * ringR * p;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = orb.braked
-          ? 'rgba(251, 191, 36, 0.78)'
-          : rgba(th.pRgb, 0.28 + Math.min(0.45, speedMag * 0.12));
-        ctx.lineWidth = orb.braked ? 2.2 : 1.4;
-        ctx.setLineDash([16, 10]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // 6. Outer glass rim highlight
-        ctx.beginPath();
-        ctx.arc(cx, cy, rBase * 1.03, 0, Math.PI * 2);
-        ctx.strokeStyle = orb.braked ? 'rgba(251, 191, 36, 0.55)' : rgba(th.pRgb, 0.22);
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-
-        // 7. Pinch-Brake flash ring
+        // 5. Pinch-Brake flash ring (only appears while actively pinching to stop)
         if (orb.braked || orb.brakeFlash > 0.02) {
-          const a = Math.max(orb.braked ? 0.82 : 0, orb.brakeFlash);
+          const a = Math.max(orb.braked ? 0.85 : 0, orb.brakeFlash);
           ctx.beginPath();
-          ctx.arc(cx, cy, rBase * (1.14 - a * 0.04), 0, Math.PI * 2);
+          ctx.arc(cx, cy, rBase * 1.18, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(251, 191, 36, ${a})`;
-          ctx.lineWidth = 2.8;
-          ctx.setLineDash([12, 8]);
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([10, 7]);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -1677,7 +1531,6 @@
 
         updatePhysics(dt, now);
         drawBackground();
-        drawLivingRay(dt, now);
         drawCenteredOrb(now);
         drawHands();
 
@@ -1723,7 +1576,7 @@
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
         bottomHint.textContent = isHand
-          ? 'Move hand to spin • Hold finger nearby for energy ray • Pinch to stop'
+          ? 'Bring hand close to pulse • Move hand to spin • Pinch to stop'
           : 'Drag to spin • 2-finger tap to stop';
         saveSettings();
 
