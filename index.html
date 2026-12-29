@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloString — Holographic Hand-Tracked Instrument</title>
+  <title>HoloString v5 — Holographic Hand-Tracked Instrument</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -11,7 +11,7 @@
       --panel: rgba(8, 14, 30, 0.88);
       --border: rgba(34, 211, 238, 0.25);
       --cyan: #22d3ee;
-      --violet: #c084fc;
+      --pink: #f472b6;
       --amber: #f59e0b;
       --emerald: #10b981;
       --crimson: #ef4444;
@@ -73,7 +73,7 @@
     .hud-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       pointer-events: auto;
     }
 
@@ -81,7 +81,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 11px;
+      padding: 6px 10px;
       border-radius: 999px;
       background: rgba(6, 11, 25, 0.72);
       border: 1px solid var(--border);
@@ -91,6 +91,13 @@
       font-weight: 600;
       letter-spacing: 0.03em;
       color: var(--text);
+    }
+
+    .ver-tag {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      opacity: 0.85;
     }
 
     .dot {
@@ -106,7 +113,7 @@
     .dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
 
     .note-pill {
-      min-width: 74px;
+      min-width: 68px;
       justify-content: center;
       color: var(--cyan);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -187,7 +194,7 @@
       width: 6px;
       height: 64px;
       border-radius: 99px;
-      background: linear-gradient(180deg, rgba(34, 211, 238, 0.85), rgba(168, 85, 247, 0.85));
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.85), rgba(244, 114, 182, 0.85));
       box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
       transition: width 0.2s, opacity 0.2s;
     }
@@ -247,7 +254,7 @@
       font-size: 16px;
       font-weight: 800;
       letter-spacing: 0.08em;
-      background: linear-gradient(90deg, var(--cyan), var(--violet));
+      background: linear-gradient(90deg, var(--cyan), var(--pink));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -375,7 +382,7 @@
 
     .legend b { color: var(--text); }
     .c-cyan { color: var(--cyan); }
-    .c-violet { color: var(--violet); }
+    .c-pink { color: var(--pink); }
     .c-amber { color: var(--amber); }
     .c-emerald { color: var(--emerald); }
     .c-crimson { color: var(--crimson); }
@@ -408,6 +415,7 @@
       <div class="pill" id="statusPill">
         <span class="dot warn" id="statusDot"></span>
         <span id="statusText">Starting Camera...</span>
+        <span class="ver-tag">v5</span>
       </div>
       <div class="pill" id="countPill">3 Strings</div>
     </div>
@@ -436,7 +444,7 @@
   <div class="backdrop" id="backdrop"></div>
   <aside class="drawer" id="drawer">
     <div class="drawer-header">
-      <div class="brand">HOLOSTRING</div>
+      <div class="brand">HOLOSTRING v5</div>
       <button class="icon-btn" id="closeDrawerBtn">✕</button>
     </div>
 
@@ -501,7 +509,7 @@
     </div>
 
     <div class="legend">
-      <div><b class="c-cyan">Index (Cyan)</b> + <b class="c-violet">Thumb (Violet)</b> fuse to <b class="c-amber">Amber</b> on pinch.</div>
+      <div><b class="c-cyan">Index (I)</b> + <b class="c-pink">Thumb (T)</b> fuse to <b class="c-amber">Amber</b> on pinch.</div>
       <div><b class="c-cyan">Pluck:</b> Swipe or fling across the string body.</div>
       <div><b class="c-amber">Pivot / Resize:</b> Pinch <b>1 end</b> to rotate; grab the <b>other end</b> anytime to resize.</div>
       <div><b class="c-crimson">Delete:</b> Bring both pinched ends close (release or hold 0.45s).</div>
@@ -509,7 +517,7 @@
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Cyan = Index • Violet = Thumb • Pinch 1 end to pivot, both to resize</div>
+  <div class="hint" id="bottomHint">Cyan [I] = Index • Pink [T] = Thumb • Pinch 1 end to pivot, both to resize</div>
 
   <script>
     (() => {
@@ -562,16 +570,16 @@
       const DELETE_HOLD_SEC = 0.45;
       const PINCH_ENTER_RATIO = 0.34;
       const PINCH_EXIT_RATIO = 0.48;
-      const PINCH_ENTER_DEBOUNCE_MS = 55; // eliminates 1-frame finger-overlap glitches
-      const PINCH_GRACE_MS = 150;         // prevents accidental mid-drag drops
-      const HAND_WARMUP_MS = 90;          // ignores brand-new noisy edge detections
+      const PINCH_ENTER_DEBOUNCE_MS = 55;
+      const PINCH_GRACE_MS = 150;
+      const HAND_WARMUP_MS = 90;
       const CREATE_CONFIRM_SEC = 0.12;
       const MIN_TWO_HAND_PALM_DIST = 60;
       const MIN_HAND_SCORE = 0.65;
       const MIN_PALM_VIDEO_PX = 24;
 
       const settings = {
-        mode: 'hand', // 'hand' | 'touch'
+        mode: 'hand',
         facingMode: 'user',
         scale: 'majorPent',
         synth: 'harp',
@@ -588,36 +596,33 @@
       let nextStringId = 1;
       let sparks = [];
       let rings = [];
-      let createPreview = null; // { kind: 'hand'|'touch', ax, ay, bx, by }
+      let createPreview = null;
       let handCreateHoldSec = 0;
       let wallGlowAlpha = 0;
 
-      // Actors: tracked hands (spatial IDs) + touch pointers
       const handActors = new Map();
       const touchActors = new Map();
       let nextHandUid = 1;
       let liveHandCount = 0;
       let lastHandFrameTime = 0;
 
-      // Camera & MediaPipe state
       let stream = null;
       let handsDetector = null;
       let cameraReady = false;
       let isSendingFrame = false;
 
-      // Adaptive smoothing: steady when aiming slowly, crisp when moving fast
       function smoothCoord(prev, next, motionDist, slowAlpha = 0.28, fastAlpha = 0.78) {
         const t = Math.min(1, motionDist / 28);
         const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
         return prev + (next - prev) * alpha;
       }
 
-      // ---------- SAFE SCREEN BOUNDS (NO OFF-SCREEN ENDPOINTS) ----------
+      // ---------- SAFE SCREEN BOUNDS ----------
       function getSafeBounds() {
         const left = 26;
-        const right = Math.max(left + 60, cw - 34); // clears Samsung Edge handle
-        const top = 66; // clears top HUD pills
-        const bottom = Math.max(top + 60, ch - 54); // clears bottom hint pill
+        const right = Math.max(left + 60, cw - 34);
+        const top = 66;
+        const bottom = Math.max(top + 60, ch - 54);
         return { left, right, top, bottom };
       }
 
@@ -1126,11 +1131,9 @@
           const score = handedness[idx]?.score ?? 1;
           if (score < MIN_HAND_SCORE) continue;
 
-          // Reject tiny distant background false positives
           const palmPx = Math.hypot((lm[0].x - lm[9].x) * tr.vw, (lm[0].y - lm[9].y) * tr.vh);
           if (palmPx < MIN_PALM_VIDEO_PX) continue;
 
-          // Reject hands whose palm is mostly outside camera frame
           const palmNormX = (lm[0].x + lm[9].x) * 0.5;
           const palmNormY = (lm[0].y + lm[9].y) * 0.5;
           if (palmNormX < -0.05 || palmNormX > 1.05 || palmNormY < -0.05 || palmNormY > 1.05) continue;
@@ -1174,7 +1177,6 @@
           actor.seenInLatestFrame = false;
         }
 
-        // Greedy nearest-neighbor matching (prevents Left/Right label-flip ghosts)
         const existing = Array.from(handActors.values());
         const usedActorIds = new Set();
         const usedDetIdx = new Set();
@@ -1241,7 +1243,6 @@
           actor.prevX = actor.x;
           actor.prevY = actor.y;
 
-          // Adaptive smoothing: locks steady when aiming, stays snappy when moving fast
           actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.28, 0.80);
           actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.28, 0.80);
           actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.28, 0.80);
@@ -1260,12 +1261,10 @@
           actor.seenInLatestFrame = true;
           actor.landmarks = det.landmarks;
 
-          // Smooth pinch ratio slightly to eliminate 1-frame noise
           actor.pinchRatio = actor.pinchRatio * 0.35 + det.ratio * 0.65;
 
           const isWarmedUp = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
 
-          // Hysteresis + enter debounce (55ms) + release grace (150ms)
           if (!actor.rawPinch && actor.pinchRatio < PINCH_ENTER_RATIO) {
             actor.rawPinch = true;
             actor.pinchStartAt = now;
@@ -1364,7 +1363,7 @@
         return arr;
       }
 
-      // ---------- INTERACTION LOGIC (SEAMLESS PIVOT -> RESIZE + SAFE BOUNDS) ----------
+      // ---------- INTERACTION LOGIC ----------
       function findEndpointClaim(actor, pivotPartnerOnly = false) {
         const baseRadius = actor.kind === 'hand' ? 56 : 48;
         const pivotPartnerRadius = actor.kind === 'hand' ? 86 : 68;
@@ -1456,7 +1455,7 @@
 
         const actors = getAllActors();
 
-        // 1. Pinch enter / exit transitions + continuous magnet latch onto active PIVOT anchor
+        // 1. Pinch enter / exit + mid-pivot magnet grab
         for (const actor of actors) {
           if (actor.isPinching && !actor.wasPinching) {
             const ep = findEndpointClaim(actor, false);
@@ -1484,7 +1483,7 @@
           actor.wasPinching = actor.isPinching;
         }
 
-        // 2. Endpoint manipulation: BOTH ends (move/resize/delete) OR 1 end (pivot/rotate)
+        // 2. Endpoint manipulation
         const stringsToDelete = [];
         for (const s of strings) {
           let actorA = null;
@@ -1607,7 +1606,7 @@
         }
         stringsToDelete.forEach(deleteString);
 
-        // 3. String Creation — STRICTLY 2 live hands (Hand Mode) or 2 fingers (Touch Mode)
+        // 3. String Creation — STRICTLY 2 live hands or 2 fingers
         const emptyHands = Array.from(handActors.values()).filter(
           a => a.seenInLatestFrame && a.isPinching && a.grab && (a.grab.type === 'empty' || a.grab.type === 'create')
         );
@@ -1664,10 +1663,10 @@
 
         wallGlowAlpha += ((anyWallHit ? 0.65 : 0) - wallGlowAlpha) * Math.min(1, dt * 10);
 
-        // 4. Swipe & Fling plucking (processed ONCE per camera/touch movement update)
+        // 4. Swipe & Fling plucking (once per movement frame)
         const sensFactor = 1.65 - settings.sensitivity * 0.11;
-        const swipeMinSpeed = 160 * sensFactor; // px/sec
-        const flingMinSpeed = 880 * sensFactor; // px/sec
+        const swipeMinSpeed = 160 * sensFactor;
+        const flingMinSpeed = 880 * sensFactor;
 
         for (const actor of actors) {
           if (!actor.unprocessedMove) continue;
@@ -1680,7 +1679,6 @@
             continue;
           }
 
-          // Ignore hands still warming up or pinching/about to pinch
           if (actor.kind === 'hand') {
             const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 3;
             if (!warmed || actor.isPinching || actor.rawPinch) {
@@ -1699,7 +1697,6 @@
             const lastPluck = s.cooldowns.get(actor.id) || 0;
             if (now - lastPluck < 175) continue;
 
-            // A) Direct index swipe crossing the string body
             const hit = segIntersect(actor.prevX, actor.prevY, actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
             if (hit && actor.speedPxPerSec >= swipeMinSpeed) {
               s.cooldowns.set(actor.id, now);
@@ -1707,7 +1704,6 @@
               continue;
             }
 
-            // B) Fast open-hand air fling near a string
             if (actor.kind === 'hand' && actor.speedPxPerSec >= flingMinSpeed) {
               const near = distToSegment(actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
               if (near.dist < bestFlingDist) {
@@ -1723,7 +1719,6 @@
             pluckString(bestFlingStr, bestFlingHit.x, bestFlingHit.y, Math.min(1, actor.speedPxPerSec / 1500));
           }
 
-          // Consume movement segment so next render frame won't double-trigger
           actor.prevX = actor.x;
           actor.prevY = actor.y;
         }
@@ -1997,25 +1992,34 @@
         }
       }
 
-      function drawFingerMarker(x, y, color, ringColor) {
+      function drawFingerMarker(x, y, color, ringColor, letter) {
         ctx.save();
+        // Outer high-visibility ring
         ctx.beginPath();
-        ctx.arc(x, y, 11, 0, Math.PI * 2);
+        ctx.arc(x, y, 14, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(4, 9, 22, 0.55)';
+        ctx.fill();
         ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
 
+        // Glowing core dot
         ctx.beginPath();
-        ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+        ctx.arc(x, y, 7.5, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 14;
         ctx.fill();
 
-        ctx.beginPath();
-        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
+        // Crisp I / T label inside core
+        if (letter) {
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#040712';
+          ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(letter, x, y + 0.5);
+        }
         ctx.restore();
       }
 
@@ -2042,9 +2046,9 @@
             }
             ctx.stroke();
 
-            // Highlighted Thumb chain (violet -> amber on pinch)
-            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.7)' : 'rgba(192, 132, 252, 0.55)';
-            ctx.lineWidth = 2;
+            // Highlighted Thumb chain (bright pink -> amber on pinch)
+            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.8)' : 'rgba(244, 114, 182, 0.78)';
+            ctx.lineWidth = 2.5;
             ctx.beginPath();
             for (const [a, b] of thumbBones) {
               ctx.moveTo(lm[a].x, lm[a].y);
@@ -2053,8 +2057,8 @@
             ctx.stroke();
 
             // Highlighted Index chain (cyan -> amber on pinch)
-            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.7)' : 'rgba(34, 211, 238, 0.55)';
-            ctx.lineWidth = 2;
+            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.8)' : 'rgba(34, 211, 238, 0.78)';
+            ctx.lineWidth = 2.5;
             ctx.beginPath();
             for (const [a, b] of indexBones) {
               ctx.moveTo(lm[a].x, lm[a].y);
@@ -2062,15 +2066,15 @@
             }
             ctx.stroke();
 
-            // Live pinch proximity bridge between Thumb & Index
-            if (actor.pinchRatio < 0.85) {
-              const closeness = Math.max(0, Math.min(1, (0.85 - actor.pinchRatio) / (0.85 - PINCH_ENTER_RATIO)));
+            // Live pinch bridge connecting Thumb [T] and Index [I]
+            if (actor.pinchRatio < 1.0) {
+              const closeness = Math.max(0, Math.min(1, (1.0 - actor.pinchRatio) / (1.0 - PINCH_ENTER_RATIO)));
               ctx.save();
-              ctx.setLineDash(actor.isPinching ? [] : [4, 4]);
+              ctx.setLineDash(actor.isPinching ? [] : [5, 4]);
               ctx.strokeStyle = actor.isPinching
                 ? 'rgba(251, 191, 36, 0.95)'
-                : `rgba(251, 191, 36, ${0.2 + closeness * 0.6})`;
-              ctx.lineWidth = actor.isPinching ? 3 : 1.5 + closeness * 1.2;
+                : `rgba(251, 191, 36, ${0.22 + closeness * 0.65})`;
+              ctx.lineWidth = actor.isPinching ? 3.5 : 1.6 + closeness * 1.4;
               ctx.beginPath();
               ctx.moveTo(actor.thumbX, actor.thumbY);
               ctx.lineTo(actor.x, actor.y);
@@ -2078,22 +2082,22 @@
               ctx.restore();
             }
 
-            // Distinct fingertip indicators: Index (Cyan) & Thumb (Violet), fusing to Amber on pinch
+            // Distinct fingertip indicators: Index [I] (Cyan) & Thumb [T] (Pink), fusing to Amber on pinch
             if (actor.isPinching) {
-              drawFingerMarker(actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.75)');
-              drawFingerMarker(actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.75)');
+              drawFingerMarker(actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'I');
+              drawFingerMarker(actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'T');
 
               const cp = clampPoint(actor.pinchX, actor.pinchY);
               ctx.beginPath();
-              ctx.arc(cp.x, cp.y, 17, 0, Math.PI * 2);
+              ctx.arc(cp.x, cp.y, 20, 0, Math.PI * 2);
               ctx.strokeStyle = '#fbbf24';
               ctx.shadowColor = '#f59e0b';
-              ctx.shadowBlur = 12;
-              ctx.lineWidth = 2.4;
+              ctx.shadowBlur = 14;
+              ctx.lineWidth = 2.6;
               ctx.stroke();
             } else {
-              drawFingerMarker(actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.55)');
-              drawFingerMarker(actor.thumbX, actor.thumbY, '#c084fc', 'rgba(192, 132, 252, 0.55)');
+              drawFingerMarker(actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.85)', 'I');
+              drawFingerMarker(actor.thumbX, actor.thumbY, '#f472b6', 'rgba(244, 114, 182, 0.9)', 'T');
             }
             ctx.restore();
           } else if (actor.kind === 'touch') {
@@ -2221,7 +2225,7 @@
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
         bottomHint.textContent = isHand
-          ? 'Cyan = Index • Violet = Thumb • Pinch 1 end to pivot, both to resize'
+          ? 'Cyan [I] = Index • Pink [T] = Thumb • Pinch 1 end to pivot, both to resize'
           : 'Touch 1 end to pivot • Touch other end anytime to resize • 2 fingers to create';
 
         if (isHand) {
