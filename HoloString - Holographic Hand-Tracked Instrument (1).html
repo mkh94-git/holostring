@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>HoloString — Multi-String Holographic Instrument</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter, Orbitron, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --holo-cyan: #22d3ee;
+      --holo-violet: #a855f7;
+      --holo-crimson: #f43f5e;
+      --holo-bg: #030712;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--holo-bg);
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      user-select: none;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    .font-display {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Glassmorphic Sci-Fi Panel */
+    .holo-panel {
+      background: rgba(5, 11, 26, 0.80);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+      box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.45),
+        0 0 24px rgba(34, 211, 238, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    /* Subtle animated scanlines */
+    .scanlines {
+      background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0) 50%,
+        rgba(0, 0, 0, 0.14) 50%,
+        rgba(0, 0, 0, 0.14) 100%
+      );
+      background-size: 100% 4px;
+      pointer-events: none;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].holo-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+      outline: none;
+    }
+
+    input[type="range"].holo-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.9);
+      cursor: pointer;
+      border: 2px solid #ecfeff;
+    }
+
+    input[type="range"].holo-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.9);
+      cursor: pointer;
+      border: 2px solid #ecfeff;
+    }
+
+    /* Slide-out Drawer Transitions */
+    .drawer-closed {
+      transform: translateX(105%);
+    }
+    .drawer-open {
+      transform: translateX(0%);
+    }
+
+    @keyframes holoPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.86); }
+    }
+    .animate-holo-pulse {
+      animation: holoPulse 1.6s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
+
+  <!-- Hidden Video Element for Mobile-Safe Camera Feed -->
+  <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+
+  <!-- Main Full-Screen Interactive Canvas -->
+  <canvas id="holoCanvas" class="block w-full h-full touch-none"></canvas>
+
+  <!-- Subtle Sci-Fi Scanline Overlay -->
+  <div class="scanlines fixed inset-0 z-10 opacity-30"></div>
+
+  <!-- Compact Top HUD Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Brand + Gesture Status Badge + String Count -->
+    <div class="holo-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto max-w-[72vw]">
+      <div class="relative flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/40">
+        <svg class="w-4 h-4 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 18L20 6" stroke-linecap="round" />
+          <circle cx="4" cy="18" r="2.2" fill="currentColor" />
+          <circle cx="20" cy="6" r="2.2" fill="currentColor" />
+          <path d="M7 12c2.5-2 5.5 2 8 0" stroke="#a855f7" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span id="gestureBadge"
+            class="font-mono-tech text-[10px] sm:text-xs font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 truncate">
+            READY
+          </span>
+          <span id="stringCountBadge"
+            class="font-mono-tech text-[10px] sm:text-xs text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded-full border border-slate-700/70 whitespace-nowrap">
+            2 STRINGS
+          </span>
+        </div>
+        <p id="modeSubLabel" class="font-mono-tech text-[10px] text-slate-400 truncate mt-0.5">
+          STANDBY
+        </p>
+      </div>
+    </div>
+
+    <!-- Right: Guide Button + Mute + Drawer Toggle -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Gesture Guide Button -->
+      <button id="guideBtn"
+        class="holo-panel rounded-xl p-2.5 text-cyan-200 hover:bg-cyan-500/20 active:scale-95 transition"
+        title="Gesture Guide" aria-label="Gesture Guide">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      </button>
+
+      <!-- Audio Mute Toggle -->
+      <button id="muteBtn"
+        class="holo-panel rounded-xl p-2.5 text-cyan-200 hover:bg-cyan-500/20 active:scale-95 transition"
+        title="Mute / Unmute" aria-label="Mute or Unmute">
+        <svg id="iconSoundOn" class="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        </svg>
+        <svg id="iconSoundOff" class="w-4 h-4 sm:w-5 sm:h-5 text-rose-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </svg>
+      </button>
+
+      <!-- Open Slide-Out Controls Drawer -->
+      <button id="openDrawerBtn"
+        class="holo-panel rounded-xl px-3 py-2.5 text-cyan-100 hover:bg-cyan-500/20 active:scale-95 transition flex items-center gap-1.5"
+        title="Controls" aria-label="Open Controls">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </svg>
+        <span class="hidden sm:inline text-xs font-medium">Controls</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Camera Diagnostic Banner (Hidden unless camera fails or is blocked) -->
+  <div id="diagBanner"
+    class="fixed top-20 left-1/2 -translate-x-1/2 z-30 hidden w-[92%] max-w-md holo-panel rounded-2xl p-3.5 border-rose-500/50 bg-slate-950/90 space-y-2.5">
+    <div class="flex items-start justify-between gap-2">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 text-rose-400 font-display text-xs font-bold tracking-wide">
+          <span>CAMERA ACCESS BLOCKED</span>
+        </div>
+        <p id="diagMessage" class="text-xs text-slate-300 leading-relaxed"></p>
+      </div>
+      <button id="diagCloseBtn" class="text-slate-400 hover:text-white px-1.5 py-0.5 text-sm">✕</button>
+    </div>
+    <button id="diagSwitchTouchBtn"
+      class="w-full rounded-xl py-2.5 px-4 font-display text-xs font-bold tracking-wider text-slate-950 bg-gradient-to-r from-cyan-400 to-sky-300 hover:from-cyan-300 hover:to-sky-200 transition active:scale-[0.98]">
+      SWITCH TO TOUCH MODE NOW
+    </button>
+  </div>
+
+  <!-- Slide-Out Side Drawer Backdrop -->
+  <div id="drawerBackdrop" class="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs hidden transition-opacity"></div>
+
+  <!-- Collapsible Slide-Out Controls Drawer -->
+  <aside id="controlDrawer"
+    class="fixed top-0 right-0 bottom-0 z-40 w-[84vw] max-w-xs holo-panel border-l border-cyan-400/30 p-4 sm:p-5 flex flex-col justify-between overflow-y-auto transition-transform duration-300 ease-out drawer-closed">
+    <div class="space-y-4">
+      <!-- Drawer Header -->
+      <div class="flex items-center justify-between border-b border-cyan-500/20 pb-3">
+        <span class="font-display text-xs tracking-widest text-cyan-300 uppercase">HoloString Controls</span>
+        <button id="closeDrawerBtn" class="p-1.5 rounded-xl bg-slate-900/80 text-slate-300 hover:text-white">✕</button>
+      </div>
+
+      <!-- Mode Toggle: Hand Tracking vs Touch Mode -->
+      <div class="space-y-1.5">
+        <label class="block text-xs font-medium text-slate-300">Input Mode</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="modeHandBtn"
+            class="rounded-xl py-2.5 px-2 text-xs font-semibold border border-cyan-400/60 bg-cyan-500/20 text-cyan-100 transition">
+            Hand Track
+          </button>
+          <button id="modeTouchBtn"
+            class="rounded-xl py-2.5 px-2 text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 transition">
+            Touch Mode
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Flip Front / Rear -->
+      <div class="space-y-1.5">
+        <label class="block text-xs font-medium text-slate-300">Camera Lens</label>
+        <button id="flipCameraBtn"
+          class="w-full rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900/80 border border-cyan-500/30 text-cyan-200 hover:bg-cyan-500/15 transition flex items-center justify-between">
+          <span>Flip Camera (Front / Rear)</span>
+          <span id="facingLabel" class="font-mono-tech text-[10px] px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300">FRONT</span>
+        </button>
+      </div>
+
+      <!-- Synth Preset -->
+      <div class="space-y-1.5">
+        <label for="presetSelect" class="block text-xs font-medium text-slate-300">Synth Preset</label>
+        <select id="presetSelect"
+          class="w-full rounded-xl bg-slate-900/90 border border-cyan-500/30 px-3 py-2.5 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
+          <option value="holoHarp">Holo Harp (Ethereal Pluck)</option>
+          <option value="cyberPluck">Cyber Pluck (Resonant Synth)</option>
+          <option value="quantumCello">Quantum Cello (Warm Harmonic)</option>
+          <option value="neonBell">Neon Bell (Crystalline FM)</option>
+        </select>
+      </div>
+
+      <!-- Musical Scale -->
+      <div class="space-y-1.5">
+        <label for="scaleSelect" class="block text-xs font-medium text-slate-300">Musical Scale</label>
+        <select id="scaleSelect"
+          class="w-full rounded-xl bg-slate-900/90 border border-cyan-500/30 px-3 py-2.5 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
+          <option value="pentatonic">Major Pentatonic</option>
+          <option value="minorPentatonic">Minor Pentatonic</option>
+          <option value="major">Major (Ionian)</option>
+          <option value="minor">Natural Minor</option>
+          <option value="lydian">Lydian (Sci-Fi Dreamy)</option>
+          <option value="fretless">Fretless (Continuous Hz)</option>
+        </select>
+      </div>
+
+      <!-- Fling Sensitivity Slider -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <label for="sensitivitySlider" class="font-medium text-slate-300">Fling Sensitivity</label>
+          <span id="sensitivityValue" class="font-mono-tech text-cyan-300">Medium</span>
+        </div>
+        <input id="sensitivitySlider" type="range" min="1" max="100" value="62" class="holo-slider" />
+        <div class="flex justify-between text-[10px] text-slate-400 font-mono-tech">
+          <span>Harder Fling</span>
+          <span>Lighter Flick</span>
+        </div>
+      </div>
+
+      <!-- Clear All Strings Button -->
+      <div class="pt-2 border-t border-cyan-500/20 flex gap-2">
+        <button id="addStarterBtn"
+          class="flex-1 rounded-xl py-2.5 px-3 text-xs font-semibold bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/25 transition">
+          + Add String
+        </button>
+        <button id="clearStringsBtn"
+          class="flex-1 rounded-xl py-2.5 px-3 text-xs font-semibold bg-rose-500/15 border border-rose-400/40 text-rose-300 hover:bg-rose-500/25 transition">
+          Clear All
+        </button>
+      </div>
+    </div>
+
+    <div class="pt-4 text-[10px] text-slate-400 font-mono-tech text-center">
+      Shorter string = Higher pitch
+    </div>
+  </aside>
+
+  <!-- Gesture Guide Modal -->
+  <div id="guideModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="holo-panel rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4 border-cyan-400/40 max-h-[88dvh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-cyan-500/20 pb-2.5">
+        <h3 class="font-display text-sm font-bold tracking-wider text-cyan-300">GESTURE &amp; TOUCH GUIDE</h3>
+        <button id="closeGuideBtn" class="text-slate-400 hover:text-white px-2 py-1 text-sm">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs text-slate-200">
+        <div class="rounded-2xl bg-slate-900/75 border border-cyan-500/25 p-3 space-y-1">
+          <div class="font-display text-[11px] text-cyan-300 font-bold">1. PINCH TO LOCK (1 HAND / 1 FINGER)</div>
+          <p class="text-slate-300 leading-relaxed">
+            <strong>Camera:</strong> Pinch thumb + index finger near a string to lock &amp; reposition it.<br/>
+            <strong>Touch:</strong> Press &amp; hold a string to lock and drag it into place.
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-violet-500/25 p-3 space-y-1">
+          <div class="font-display text-[11px] text-violet-300 font-bold">2. FLICK / SWIPE TO PLAY</div>
+          <p class="text-slate-300 leading-relaxed">
+            Swipe any fingertip across a string—or flick your hand fast—to pluck it with full wave physics and synth audio.
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-emerald-500/25 p-3 space-y-1">
+          <div class="font-display text-[11px] text-emerald-300 font-bold">3. TWO-HAND / TWO-FINGER PINCH TO CREATE</div>
+          <p class="text-slate-300 leading-relaxed">
+            Pinch with <strong>both hands</strong> (or <strong>2 fingers</strong> in Touch Mode) and pull apart to preview a new string. Release to lock it in space!
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-rose-500/30 p-3 space-y-1">
+          <div class="font-display text-[11px] text-rose-400 font-bold">4. PINCH TOGETHER TO DELETE</div>
+          <p class="text-slate-300 leading-relaxed">
+            Pinch <strong>both hands close together</strong> (or pinch 2 fingers close together over a string). The targeted string glows red—release to snip &amp; delete it!
+          </p>
+        </div>
+      </div>
+
+      <button id="gotItGuideBtn"
+        class="w-full rounded-xl py-2.5 font-display text-xs font-bold tracking-wider text-slate-950 bg-gradient-to-r from-cyan-400 to-sky-300">
+        GOT IT
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="startOverlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="holo-panel rounded-3xl max-w-md w-full p-6 space-y-5 border-cyan-400/35 shadow-[0_0_50px_rgba(34,211,238,0.16)]">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[11px] font-mono-tech">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-holo-pulse"></span>
+          MULTI-STRING HOLOGRAPHIC SYNTH
+        </div>
+        <h1 class="font-display text-3xl font-extrabold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-violet-400">
+          HOLOSTRING
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300">
+          Create, lock, pluck, and snip glowing holographic strings with your hands or multi-touch.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 text-left text-[11px]">
+        <div class="rounded-2xl bg-slate-900/70 border border-cyan-500/20 p-3">
+          <div class="font-display text-cyan-400 font-bold mb-0.5">PINCH LOCK</div>
+          <p class="text-slate-300">Pinch 1 hand or hold 1 finger to lock a string in place.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/70 border border-violet-500/20 p-3">
+          <div class="font-display text-violet-400 font-bold mb-0.5">FLICK PLAY</div>
+          <p class="text-slate-300">Swipe across any string or flick fast to play its note.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/70 border border-emerald-500/20 p-3">
+          <div class="font-display text-emerald-400 font-bold mb-0.5">2-PINCH CREATE</div>
+          <p class="text-slate-300">Pinch both hands / 2 fingers apart &amp; release to build a harp.</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/70 border border-rose-500/20 p-3">
+          <div class="font-display text-rose-400 font-bold mb-0.5">SNIP DELETE</div>
+          <p class="text-slate-300">Pinch close together over a string &amp; release to delete it.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button id="launchCameraBtn"
+          class="flex-1 rounded-2xl py-3.5 px-4 font-display text-xs sm:text-sm font-bold tracking-wide text-slate-950 bg-gradient-to-r from-cyan-400 to-sky-300 hover:from-cyan-300 hover:to-sky-200 shadow-[0_0_24px_rgba(34,211,238,0.4)] transition active:scale-[0.98]">
+          LAUNCH CAMERA
+        </button>
+        <button id="launchTouchBtn"
+          class="flex-1 rounded-2xl py-3.5 px-4 font-display text-xs sm:text-sm font-bold tracking-wide text-cyan-200 bg-slate-900/85 border border-cyan-400/45 hover:bg-cyan-500/15 transition active:scale-[0.98]">
+          TOUCH MODE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * HOLOSTRING — Mobile-First Multi-String Holographic Musical Instrument
+     * ============================================================================
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. MUSICAL SCALES & PITCH MAPPING
+    // --------------------------------------------------------------------------
+    const SCALES = {
+      pentatonic:      [0, 2, 4, 7, 9],
+      minorPentatonic: [0, 3, 5, 7, 10],
+      major:           [0, 2, 4, 5, 7, 9, 11],
+      minor:           [0, 2, 3, 5, 7, 8, 10],
+      lydian:          [0, 2, 4, 6, 7, 9, 11],
+      fretless:        null
+    };
+
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function midiToNoteName(midi) {
+      const r = Math.round(midi);
+      const name = NOTE_NAMES[((r % 12) + 12) % 12];
+      const octave = Math.floor(r / 12) - 1;
+      return `${name}${octave}`;
+    }
+
+    function lengthToPitch(lengthPx, scaleKey) {
+      const refDim = Math.min(window.innerWidth, window.innerHeight) * 0.85;
+      const norm = Math.max(0.08, Math.min(1.0, lengthPx / Math.max(refDim, 120)));
+      const pitchNorm = 1 - (norm - 0.08) / (1.0 - 0.08);
+
+      const minMidi = 48; // C3
+      const maxMidi = 81; // A5
+      const rawMidi = minMidi + pitchNorm * (maxMidi - minMidi);
+
+      const scale = SCALES[scaleKey];
+      if (!scale) {
+        return { midi: rawMidi, freq: midiToFreq(rawMidi), noteName: midiToNoteName(rawMidi) };
+      }
+
+      const notes = [];
+      for (let m = minMidi; m <= maxMidi; m++) {
+        if (scale.includes(m % 12)) notes.push(m);
+      }
+      const idx = Math.min(notes.length - 1, Math.max(0, Math.round(pitchNorm * (notes.length - 1))));
+      const midi = notes[idx];
+      return { midi, freq: midiToFreq(midi), noteName: midiToNoteName(midi) };
+    }
+
+    // --------------------------------------------------------------------------
+    // 2. GEOMETRY HELPERS (SEGMENT INTERSECTION & DISTANCE)
+    // --------------------------------------------------------------------------
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const l2 = dx * dx + dy * dy;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+      const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+        (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+      return (
+        ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+        ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+      );
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. WEB AUDIO API HOLOGRAPHIC SYNTH ENGINE
+    // --------------------------------------------------------------------------
+    class HoloSynthEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.fxBus = null;
+        this.muted = false;
+        this.preset = 'holoHarp';
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+
+        const compressor = this.ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.005;
+        compressor.release.value = 0.15;
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.78;
+
+        // Soft stereo-like delay
+        const delay = this.ctx.createDelay(1.0);
+        delay.delayTime.value = 0.26;
+        const feedback = this.ctx.createGain();
+        feedback.gain.value = 0.30;
+        const delayFilter = this.ctx.createBiquadFilter();
+        delayFilter.type = 'lowpass';
+        delayFilter.frequency.value = 2400;
+
+        delay.connect(delayFilter);
+        delayFilter.connect(feedback);
+        feedback.connect(delay);
+
+        // Algorithmic Reverb
+        const reverb = this.ctx.createConvolver();
+        reverb.buffer = this._createReverb(2.0, 2.5);
+        const reverbGain = this.ctx.createGain();
+        reverbGain.gain.value = 0.32;
+
+        this.fxBus = this.ctx.createGain();
+        this.fxBus.connect(compressor);
+        this.fxBus.connect(delay);
+        delay.connect(compressor);
+        this.fxBus.connect(reverb);
+        reverb.connect(reverbGain);
+        reverbGain.connect(compressor);
+
+        compressor.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
+      }
+
+      _createReverb(duration, decay) {
+        const rate = this.ctx.sampleRate;
+        const len = Math.floor(rate * duration);
+        const buf = this.ctx.createBuffer(2, len, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+          }
+        }
+        return buf;
+      }
+
+      setMuted(muted) {
+        this.muted = muted;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.78, this.ctx.currentTime, 0.03);
+        }
+      }
+
+      setPreset(preset) {
+        this.preset = preset;
+      }
+
+      playNote(freq, intensity = 0.75) {
+        if (!this.ctx) this.init();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+
+        const now = this.ctx.currentTime;
+        const vol = Math.min(1, Math.max(0.2, intensity));
+
+        if (this.preset === 'cyberPluck') this._cyberPluck(freq, vol, now);
+        else if (this.preset === 'quantumCello') this._quantumCello(freq, vol, now);
+        else if (this.preset === 'neonBell') this._neonBell(freq, vol, now);
+        else this._holoHarp(freq, vol, now);
+      }
+
+      _holoHarp(freq, vol, now) {
+        const o1 = this.ctx.createOscillator();
+        const o2 = this.ctx.createOscillator();
+        const o3 = this.ctx.createOscillator();
+        o1.type = 'triangle'; o1.frequency.setValueAtTime(freq, now);
+        o2.type = 'sine'; o2.frequency.setValueAtTime(freq * 1.003, now);
+        o3.type = 'sine'; o3.frequency.setValueAtTime(freq * 2, now);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400 + vol * 3800, now);
+        filter.frequency.exponentialRampToValueAtTime(460, now + 1.3);
+        filter.Q.value = 2.0;
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol * 0.36, now + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + 1.6);
+
+        const o3g = this.ctx.createGain();
+        o3g.gain.setValueAtTime(vol * 0.12, now);
+        o3g.gain.exponentialRampToValueAtTime(0.0005, now + 0.75);
+
+        o1.connect(filter); o2.connect(filter);
+        o3.connect(o3g); o3g.connect(filter);
+        filter.connect(env); env.connect(this.fxBus);
+
+        o1.start(now); o2.start(now); o3.start(now);
+        o1.stop(now + 1.7); o2.stop(now + 1.7); o3.stop(now + 0.8);
+      }
+
+      _cyberPluck(freq, vol, now) {
+        const o1 = this.ctx.createOscillator();
+        const o2 = this.ctx.createOscillator();
+        o1.type = 'sawtooth'; o1.frequency.setValueAtTime(freq, now);
+        o2.type = 'square'; o2.frequency.setValueAtTime(freq * 0.5, now);
+
+        const sub = this.ctx.createGain();
+        sub.gain.value = 0.25;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 6.0;
+        filter.frequency.setValueAtTime(3000 + vol * 4400, now);
+        filter.frequency.exponentialRampToValueAtTime(240, now + 0.45);
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol * 0.32, now + 0.006);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + 0.9);
+
+        o1.connect(filter); o2.connect(sub); sub.connect(filter);
+        filter.connect(env); env.connect(this.fxBus);
+
+        o1.start(now); o2.start(now);
+        o1.stop(now + 0.95); o2.stop(now + 0.95);
+      }
+
+      _quantumCello(freq, vol, now) {
+        const o1 = this.ctx.createOscillator();
+        const o2 = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoG = this.ctx.createGain();
+
+        o1.type = 'sawtooth'; o1.frequency.setValueAtTime(freq, now);
+        o2.type = 'triangle'; o2.frequency.setValueAtTime(freq * 0.996, now);
+        lfo.frequency.value = 5.0; lfoG.gain.value = freq * 0.006;
+        lfo.connect(lfoG); lfoG.connect(o1.frequency);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900 + vol * 2000, now);
+        filter.frequency.exponentialRampToValueAtTime(500, now + 1.8);
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol * 0.30, now + 0.06);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + 2.0);
+
+        o1.connect(filter); o2.connect(filter);
+        filter.connect(env); env.connect(this.fxBus);
+
+        o1.start(now); o2.start(now); lfo.start(now);
+        o1.stop(now + 2.1); o2.stop(now + 2.1); lfo.stop(now + 2.1);
+      }
+
+      _neonBell(freq, vol, now) {
+        const car = this.ctx.createOscillator();
+        const mod = this.ctx.createOscillator();
+        const modG = this.ctx.createGain();
+
+        car.type = 'sine'; car.frequency.setValueAtTime(freq, now);
+        mod.type = 'sine'; mod.frequency.setValueAtTime(freq * 2.756, now);
+        modG.gain.setValueAtTime(freq * (1.2 + vol * 1.6), now);
+        modG.gain.exponentialRampToValueAtTime(1, now + 0.85);
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol * 0.32, now + 0.005);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + 1.9);
+
+        mod.connect(modG); modG.connect(car.frequency);
+        car.connect(env); env.connect(this.fxBus);
+
+        car.start(now); mod.start(now);
+        car.stop(now + 2.0); mod.stop(now + 2.0);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. DOM REFERENCES & STATE
+    // --------------------------------------------------------------------------
+    const canvas = document.getElementById('holoCanvas');
+    const ctx = canvas.getContext('2d');
+    const videoEl = document.getElementById('webcamVideo');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const launchCameraBtn = document.getElementById('launchCameraBtn');
+    const launchTouchBtn = document.getElementById('launchTouchBtn');
+
+    const gestureBadge = document.getElementById('gestureBadge');
+    const stringCountBadge = document.getElementById('stringCountBadge');
+    const modeSubLabel = document.getElementById('modeSubLabel');
+
+    const diagBanner = document.getElementById('diagBanner');
+    const diagMessage = document.getElementById('diagMessage');
+    const diagCloseBtn = document.getElementById('diagCloseBtn');
+    const diagSwitchTouchBtn = document.getElementById('diagSwitchTouchBtn');
+
+    const openDrawerBtn = document.getElementById('openDrawerBtn');
+    const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+    const drawerBackdrop = document.getElementById('drawerBackdrop');
+    const controlDrawer = document.getElementById('controlDrawer');
+
+    const guideBtn = document.getElementById('guideBtn');
+    const guideModal = document.getElementById('guideModal');
+    const closeGuideBtn = document.getElementById('closeGuideBtn');
+    const gotItGuideBtn = document.getElementById('gotItGuideBtn');
+
+    const muteBtn = document.getElementById('muteBtn');
+    const iconSoundOn = document.getElementById('iconSoundOn');
+    const iconSoundOff = document.getElementById('iconSoundOff');
+
+    const modeHandBtn = document.getElementById('modeHandBtn');
+    const modeTouchBtn = document.getElementById('modeTouchBtn');
+    const flipCameraBtn = document.getElementById('flipCameraBtn');
+    const facingLabel = document.getElementById('facingLabel');
+    const presetSelect = document.getElementById('presetSelect');
+    const scaleSelect = document.getElementById('scaleSelect');
+    const sensitivitySlider = document.getElementById('sensitivitySlider');
+    const sensitivityValue = document.getElementById('sensitivityValue');
+    const addStarterBtn = document.getElementById('addStarterBtn');
+    const clearStringsBtn = document.getElementById('clearStringsBtn');
+
+    const synth = new HoloSynthEngine();
+
+    let nextStringId = 1;
+
+    const state = {
+      started: false,
+      mode: 'touch', // 'hand' | 'touch'
+      facingMode: 'user', // 'user' | 'environment'
+      cameraActive: false,
+      cameraStream: null,
+      processingFrame: false,
+
+      scale: 'pentatonic',
+      sensitivity: 62, // 1..100
+      lastFrameTime: performance.now(),
+
+      // Persistent holographic strings
+      strings: [],
+
+      // Gesture Status
+      statusText: 'READY',
+      statusTone: 'cyan', // 'cyan' | 'emerald' | 'rose' | 'violet'
+      flickFlashUntil: 0,
+
+      // Two-Hand / Two-Finger Preview String (Create) & Delete Target
+      previewString: null, // { x1, y1, x2, y2 }
+      deleteTargetId: null,
+
+      // Hand Tracking State
+      hands: [], // Array of mirrored landmark arrays
+      handStates: [
+        { prevTip: null, pinching: false, lockedStringId: null, lockOffset: null, trail: [] },
+        { prevTip: null, pinching: false, lockedStringId: null, lockOffset: null, trail: [] }
+      ],
+      twoHandPinchActive: false,
+
+      // Multi-Touch / Mouse State
+      activeTouches: new Map(), // pointerId -> { x, y, prevX, prevY, downTime, lockedStringId, lockOffset, isLocking, trail }
+      twoTouchActive: false,
+
+      // FX
+      particles: [],
+      rings: []
+    };
+
+    let mediaPipeHands = null;
+
+    // --------------------------------------------------------------------------
+    // 5. STRING MANAGEMENT
+    // --------------------------------------------------------------------------
+    function createHoloString(x1, y1, x2, y2) {
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const pitch = lengthToPitch(len, state.scale);
+      const s = {
+        id: nextStringId++,
+        x1, y1, x2, y2,
+        lengthPx: len,
+        pitch,
+        vibrationAmp: 0,
+        vibrationPhase: 0,
+        glowBoost: 0.7,
+        lastPluckTime: 0,
+        locked: false
+      };
+      state.strings.push(s);
+      updateStringCountUI();
+      return s;
+    }
+
+    function initStarterStrings() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      state.strings = [];
+      // Two starter holographic strings spaced nicely for mobile & desktop
+      createHoloString(w * 0.16, h * 0.38, w * 0.84, h * 0.38);
+      createHoloString(w * 0.24, h * 0.62, w * 0.76, h * 0.62);
+    }
+
+    function deleteHoloString(id) {
+      const idx = state.strings.findIndex((s) => s.id === id);
+      if (idx === -1) return;
+      const s = state.strings[idx];
+      // Dissolve crimson particle burst
+      const dx = s.x2 - s.x1;
+      const dy = s.y2 - s.y1;
+      for (let i = 0; i < 28; i++) {
+        const t = Math.random();
+        state.particles.push({
+          x: s.x1 + dx * t,
+          y: s.y1 + dy * t,
+          vx: (Math.random() - 0.5) * 6,
+          vy: (Math.random() - 0.5) * 6,
+          life: 1.0,
+          decay: 0.025 + Math.random() * 0.025,
+          size: 2 + Math.random() * 3,
+          color: '#f43f5e'
+        });
+      }
+      state.strings.splice(idx, 1);
+      updateStringCountUI();
+    }
+
+    function updateAllStringPitches() {
+      for (const s of state.strings) {
+        s.lengthPx = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+        s.pitch = lengthToPitch(s.lengthPx, state.scale);
+      }
+    }
+
+    function pluckString(s, intensity = 0.75, now = performance.now()) {
+      if (now - s.lastPluckTime < 120) return;
+      s.lastPluckTime = now;
+
+      const clamped = Math.min(1, Math.max(0.28, intensity));
+      synth.playNote(s.pitch.freq, clamped);
+
+      s.vibrationAmp = Math.min(44, 14 + clamped * 30);
+      s.glowBoost = 1.0;
+
+      const mx = (s.x1 + s.x2) * 0.5;
+      const my = (s.y1 + s.y2) * 0.5;
+      const hue = 185 + ((s.pitch.midi - 48) / 33) * 115;
+
+      state.rings.push({
+        x: mx, y: my,
+        radius: 8,
+        maxRadius: 75 + clamped * 100,
+        alpha: 0.85,
+        hue
+      });
+
+      const dx = s.x2 - s.x1;
+      const dy = s.y2 - s.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const count = Math.floor(10 + clamped * 16);
+
+      for (let i = 0; i < count; i++) {
+        const t = Math.random();
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const speed = (1.5 + Math.random() * 4.5) * (0.6 + clamped);
+        state.particles.push({
+          x: s.x1 + dx * t,
+          y: s.y1 + dy * t,
+          vx: nx * side * speed + (Math.random() - 0.5) * 2,
+          vy: ny * side * speed + (Math.random() - 0.5) * 2,
+          life: 1.0,
+          decay: 0.025 + Math.random() * 0.025,
+          size: 1.8 + Math.random() * 2.5,
+          color: Math.random() < 0.55 ? '#22d3ee' : '#e879f9'
+        });
+      }
+
+      state.flickFlashUntil = now + 260;
+    }
+
+    function findNearestString(x, y, maxDist = 70) {
+      let best = null;
+      let bestDist = maxDist;
+      for (const s of state.strings) {
+        const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. UI HELPERS & DRAWER / MODAL CONTROLS
+    // --------------------------------------------------------------------------
+    function updateStringCountUI() {
+      const n = state.strings.length;
+      stringCountBadge.textContent = `${n} ${n === 1 ? 'STRING' : 'STRINGS'}`;
+    }
+
+    function setGestureStatus(text, tone = 'cyan') {
+      if (state.statusText === text && state.statusTone === tone) return;
+      state.statusText = text;
+      state.statusTone = tone;
+      gestureBadge.textContent = text;
+
+      const styles = {
+        cyan:    'bg-cyan-500/20 text-cyan-300 border-cyan-400/40',
+        emerald: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50',
+        rose:    'bg-rose-500/25 text-rose-300 border-rose-400/60',
+        violet:  'bg-violet-500/25 text-violet-200 border-violet-400/50'
+      };
+      gestureBadge.className = `font-mono-tech text-[10px] sm:text-xs font-bold tracking-wider px-2 py-0.5 rounded-full border truncate ${styles[tone] || styles.cyan}`;
+    }
+
+    function openDrawer() {
+      controlDrawer.classList.remove('drawer-closed');
+      controlDrawer.classList.add('drawer-open');
+      drawerBackdrop.classList.remove('hidden');
+    }
+
+    function closeDrawer() {
+      controlDrawer.classList.remove('drawer-open');
+      controlDrawer.classList.add('drawer-closed');
+      drawerBackdrop.classList.add('hidden');
+    }
+
+    openDrawerBtn.addEventListener('click', openDrawer);
+    closeDrawerBtn.addEventListener('click', closeDrawer);
+    drawerBackdrop.addEventListener('click', closeDrawer);
+
+    guideBtn.addEventListener('click', () => guideModal.classList.remove('hidden'));
+    closeGuideBtn.addEventListener('click', () => guideModal.classList.add('hidden'));
+    gotItGuideBtn.addEventListener('click', () => guideModal.classList.add('hidden'));
+
+    diagCloseBtn.addEventListener('click', () => diagBanner.classList.add('hidden'));
+    diagSwitchTouchBtn.addEventListener('click', () => {
+      diagBanner.classList.add('hidden');
+      enableTouchMode();
+    });
+
+    function showDiagnostic(reason) {
+      diagMessage.textContent = reason;
+      diagBanner.classList.remove('hidden');
+    }
+
+    function getVelocityThreshold() {
+      const t = (state.sensitivity - 1) / 99;
+      return 2.6 - t * 2.05; // screen-widths per second
+    }
+
+    function updateSensitivityUI() {
+      const v = state.sensitivity;
+      sensitivityValue.textContent = v < 30 ? 'Heavy' : v > 72 ? 'Hair-Trigger' : 'Medium';
+    }
+    updateSensitivityUI();
+
+    sensitivitySlider.addEventListener('input', (e) => {
+      state.sensitivity = Number(e.target.value);
+      updateSensitivityUI();
+    });
+
+    presetSelect.addEventListener('change', (e) => synth.setPreset(e.target.value));
+    scaleSelect.addEventListener('change', (e) => {
+      state.scale = e.target.value;
+      updateAllStringPitches();
+    });
+
+    muteBtn.addEventListener('click', () => {
+      const next = !synth.muted;
+      synth.setMuted(next);
+      iconSoundOn.classList.toggle('hidden', next);
+      iconSoundOff.classList.toggle('hidden', !next);
+    });
+
+    addStarterBtn.addEventListener('click', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const y = h * (0.28 + Math.random() * 0.44);
+      const margin = w * (0.14 + Math.random() * 0.16);
+      createHoloString(margin, y, w - margin, y);
+    });
+
+    clearStringsBtn.addEventListener('click', () => {
+      state.strings = [];
+      updateStringCountUI();
+    });
+
+    // --------------------------------------------------------------------------
+    // 7. CAMERA & MEDIAPIPE HANDS (MOBILE-SAFE getUserMedia)
+    // --------------------------------------------------------------------------
+    function stopCameraStream() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach((t) => t.stop());
+        state.cameraStream = null;
+      }
+      state.cameraActive = false;
+    }
+
+    async function startHandTrackingMode() {
+      synth.init();
+      state.started = true;
+      state.mode = 'hand';
+      startOverlay.classList.add('hidden');
+      diagBanner.classList.add('hidden');
+      updateModeButtonsUI();
+      modeSubLabel.textContent = 'INITIALIZING CAMERA...';
+
+      // Check secure context / mediaDevices
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const isFile = window.location.protocol === 'file:';
+        showDiagnostic(
+          isFile
+            ? 'Camera API is disabled on local file:// pages in mobile Chrome. Serve over HTTPS/localhost or switch to Touch Mode.'
+            : 'Camera API (getUserMedia) is unavailable in this browser or restricted iframe.'
+        );
+        modeSubLabel.textContent = 'CAMERA UNAVAILABLE';
+        return;
+      }
+
+      try {
+        stopCameraStream();
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+
+        state.cameraStream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        state.cameraActive = true;
+        facingLabel.textContent = state.facingMode === 'user' ? 'FRONT' : 'REAR';
+        modeSubLabel.textContent = 'HAND TRACKING LIVE';
+
+        if (!mediaPipeHands) {
+          mediaPipeHands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mediaPipeHands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.6
+          });
+          mediaPipeHands.onResults(onHandResults);
+        }
+      } catch (err) {
+        console.error('Camera error:', err);
+        const msg = err && err.message ? `${err.name}: ${err.message}` : 'Permission denied or camera busy.';
+        showDiagnostic(`Could not start camera (${msg}). You can play immediately in Touch Mode.`);
+        modeSubLabel.textContent = 'CAMERA BLOCKED';
+      }
+    }
+
+    function enableTouchMode() {
+      synth.init();
+      stopCameraStream();
+      state.started = true;
+      state.mode = 'touch';
+      state.hands = [];
+      startOverlay.classList.add('hidden');
+      updateModeButtonsUI();
+      modeSubLabel.textContent = 'MULTI-TOUCH MODE';
+    }
+
+    function updateModeButtonsUI() {
+      if (state.mode === 'hand') {
+        modeHandBtn.className = 'rounded-xl py-2.5 px-2 text-xs font-semibold border border-cyan-400/60 bg-cyan-500/20 text-cyan-100 transition';
+        modeTouchBtn.className = 'rounded-xl py-2.5 px-2 text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 transition';
+      } else {
+        modeTouchBtn.className = 'rounded-xl py-2.5 px-2 text-xs font-semibold border border-cyan-400/60 bg-cyan-500/20 text-cyan-100 transition';
+        modeHandBtn.className = 'rounded-xl py-2.5 px-2 text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-cyan-500/40 transition';
+      }
+    }
+
+    launchCameraBtn.addEventListener('click', startHandTrackingMode);
+    launchTouchBtn.addEventListener('click', enableTouchMode);
+    modeHandBtn.addEventListener('click', () => { closeDrawer(); startHandTrackingMode(); });
+    modeTouchBtn.addEventListener('click', () => { closeDrawer(); enableTouchMode(); });
+
+    flipCameraBtn.addEventListener('click', () => {
+      state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+      facingLabel.textContent = state.facingMode === 'user' ? 'FRONT' : 'REAR';
+      if (state.mode === 'hand') startHandTrackingMode();
+    });
+
+    function onHandResults(results) {
+      if (state.mode !== 'hand') return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const mirror = state.facingMode === 'user';
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        state.hands = results.multiHandLandmarks.map((lmList) =>
+          lmList.map((pt) => ({
+            x: (mirror ? 1 - pt.x : pt.x) * w,
+            y: pt.y * h,
+            z: pt.z
+          }))
+        );
+      } else {
+        state.hands = [];
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. MULTI-TOUCH & MOUSE POINTER EVENTS (TOUCH MODE + OVERLAY)
+    // --------------------------------------------------------------------------
+    const HOLD_LOCK_MS = 220;
+    const DELETE_PROX_PX = 95;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!state.started) return;
+      synth.init();
+      canvas.setPointerCapture(e.pointerId);
+
+      const x = e.clientX;
+      const y = e.clientY;
+      const nearest = findNearestString(x, y, 42);
+
+      state.activeTouches.set(e.pointerId, {
+        x, y,
+        prevX: x, prevY: y,
+        downX: x, downY: y,
+        downTime: performance.now(),
+        lockedStringId: nearest ? nearest.id : null,
+        lockOffset: nearest ? {
+          dx1: nearest.x1 - x, dy1: nearest.y1 - y,
+          dx2: nearest.x2 - x, dy2: nearest.y2 - y
+        } : null,
+        isLocking: false,
+        trail: [{ x, y }]
+      });
+
+      if (state.activeTouches.size === 2) {
+        state.twoTouchActive = true;
+        // Release any single-finger lock
+        for (const t of state.activeTouches.values()) {
+          t.isLocking = false;
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const t = state.activeTouches.get(e.pointerId);
+      if (!t) return;
+
+      const now = performance.now();
+      t.prevX = t.x;
+      t.prevY = t.y;
+      t.x = e.clientX;
+      t.y = e.clientY;
+
+      t.trail.push({ x: t.x, y: t.y });
+      if (t.trail.length > 14) t.trail.shift();
+
+      // Single-finger interaction
+      if (state.activeTouches.size === 1 && !state.twoTouchActive) {
+        const moveDist = Math.hypot(t.x - t.downX, t.y - t.downY);
+        if (!t.isLocking && t.lockedStringId && now - t.downTime >= HOLD_LOCK_MS && moveDist < 28) {
+          t.isLocking = true;
+        }
+
+        if (t.isLocking && t.lockedStringId) {
+          const s = state.strings.find((st) => st.id === t.lockedStringId);
+          if (s && t.lockOffset) {
+            s.x1 = t.x + t.lockOffset.dx1;
+            s.y1 = t.y + t.lockOffset.dy1;
+            s.x2 = t.x + t.lockOffset.dx2;
+            s.y2 = t.y + t.lockOffset.dy2;
+            s.locked = true;
+          }
+        } else {
+          // Swipe across any string to pluck it
+          const stepDist = Math.hypot(t.x - t.prevX, t.y - t.prevY);
+          const intensity = Math.min(1, Math.max(0.35, stepDist / 28));
+          for (const s of state.strings) {
+            if (segmentsIntersect(t.prevX, t.prevY, t.x, t.y, s.x1, s.y1, s.x2, s.y2)) {
+              pluckString(s, intensity, now);
+            }
+          }
+        }
+      }
+    });
+
+    function handlePointerUp(e) {
+      const t = state.activeTouches.get(e.pointerId);
+      if (!t) return;
+
+      // If ending a 2-finger pinch gesture: Create or Delete!
+      if (state.twoTouchActive && state.activeTouches.size === 2) {
+        if (state.deleteTargetId !== null) {
+          deleteHoloString(state.deleteTargetId);
+        } else if (state.previewString) {
+          const p = state.previewString;
+          if (Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 45) {
+            const created = createHoloString(p.x1, p.y1, p.x2, p.y2);
+            pluckString(created, 0.7);
+          }
+        }
+        state.previewString = null;
+        state.deleteTargetId = null;
+        state.twoTouchActive = false;
+      }
+
+      if (t.lockedStringId) {
+        const s = state.strings.find((st) => st.id === t.lockedStringId);
+        if (s) s.locked = false;
+      }
+
+      state.activeTouches.delete(e.pointerId);
+      if (state.activeTouches.size === 0) {
+        state.twoTouchActive = false;
+        state.previewString = null;
+        state.deleteTargetId = null;
+      }
+    }
+
+    canvas.addEventListener('pointerup', handlePointerUp);
+    canvas.addEventListener('pointercancel', handlePointerUp);
+
+    // --------------------------------------------------------------------------
+    // 9. HAND-TRACKING GESTURE ENGINE & PHYSICS UPDATE
+    // --------------------------------------------------------------------------
+    function isHandPinching(landmarks) {
+      const thumb = landmarks[4];
+      const index = landmarks[8];
+      const wrist = landmarks[0];
+      const middleBase = landmarks[9];
+      const handSize = Math.hypot(middleBase.x - wrist.x, middleBase.y - wrist.y) || 80;
+      const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+      return pinchDist < handSize * 0.42;
+    }
+
+    function updateLogic(now, dt) {
+      const w = window.innerWidth;
+
+      // Reset transient lock visuals
+      for (const s of state.strings) s.locked = false;
+
+      // --- A. MULTI-TOUCH 2-FINGER PREVIEW / DELETE ---
+      if (state.activeTouches.size >= 2 && state.twoTouchActive) {
+        const pts = Array.from(state.activeTouches.values());
+        const p1 = pts[0];
+        const p2 = pts[1];
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const mx = (p1.x + p2.x) * 0.5;
+        const my = (p1.y + p2.y) * 0.5;
+
+        if (dist < DELETE_PROX_PX) {
+          const target = findNearestString(mx, my, 120);
+          state.deleteTargetId = target ? target.id : null;
+          state.previewString = null;
+          setGestureStatus(target ? 'SNIP TO DELETE' : 'PINCH APART TO CREATE', target ? 'rose' : 'cyan');
+        } else {
+          state.deleteTargetId = null;
+          state.previewString = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+          setGestureStatus('STRETCH TO CREATE', 'emerald');
+        }
+      } else if (state.mode === 'hand') {
+        // --- B. HAND TRACKING GESTURES ---
+        const hands = state.hands;
+        const pinchFlags = [false, false];
+        const pinchCenters = [null, null];
+
+        for (let i = 0; i < 2; i++) {
+          const hs = state.handStates[i];
+          if (hands[i]) {
+            const lm = hands[i];
+            const tip = lm[8];
+            const thumb = lm[4];
+            pinchFlags[i] = isHandPinching(lm);
+            pinchCenters[i] = { x: (tip.x + thumb.x) * 0.5, y: (tip.y + thumb.y) * 0.5 };
+
+            hs.trail.push({ x: tip.x, y: tip.y });
+            if (hs.trail.length > 12) hs.trail.shift();
+          } else {
+            hs.prevTip = null;
+            hs.pinching = false;
+            hs.lockedStringId = null;
+            if (hs.trail.length > 0) hs.trail.shift();
+          }
+        }
+
+        const bothPinching = hands.length >= 2 && pinchFlags[0] && pinchFlags[1];
+
+        if (bothPinching) {
+          state.twoHandPinchActive = true;
+          // Clear any single-hand locks
+          state.handStates[0].lockedStringId = null;
+          state.handStates[1].lockedStringId = null;
+
+          const c1 = pinchCenters[0];
+          const c2 = pinchCenters[1];
+          const dist = Math.hypot(c2.x - c1.x, c2.y - c1.y);
+          const mx = (c1.x + c2.x) * 0.5;
+          const my = (c1.y + c2.y) * 0.5;
+
+          if (dist < DELETE_PROX_PX * 1.15) {
+            const target = findNearestString(mx, my, 160);
+            state.deleteTargetId = target ? target.id : null;
+            state.previewString = null;
+            setGestureStatus(target ? 'SNIP TO DELETE' : 'PULL APART TO CREATE', target ? 'rose' : 'cyan');
+          } else {
+            state.deleteTargetId = null;
+            state.previewString = { x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y };
+            setGestureStatus('STRETCH TO CREATE', 'emerald');
+          }
+        } else {
+          // Released from Two-Hand Pinch -> Finalize Create or Delete!
+          if (state.twoHandPinchActive) {
+            if (state.deleteTargetId !== null) {
+              deleteHoloString(state.deleteTargetId);
+            } else if (state.previewString) {
+              const p = state.previewString;
+              if (Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 45) {
+                const created = createHoloString(p.x1, p.y1, p.x2, p.y2);
+                pluckString(created, 0.75, now);
+              }
+            }
+            state.twoHandPinchActive = false;
+            state.previewString = null;
+            state.deleteTargetId = null;
+          }
+
+          // Single-Hand Pinch Lock & Flick / Swipe Pluck
+          let anyLocked = false;
+          const velThreshold = getVelocityThreshold();
+
+          for (let i = 0; i < hands.length; i++) {
+            const lm = hands[i];
+            const hs = state.handStates[i];
+            const tip = lm[8];
+            const center = pinchCenters[i];
+
+            if (pinchFlags[i]) {
+              // Single-hand pinch -> Lock nearest string in place & allow repositioning
+              if (!hs.lockedStringId) {
+                const nearest = findNearestString(center.x, center.y, 95);
+                if (nearest) {
+                  hs.lockedStringId = nearest.id;
+                  hs.lockOffset = {
+                    dx1: nearest.x1 - center.x, dy1: nearest.y1 - center.y,
+                    dx2: nearest.x2 - center.x, dy2: nearest.y2 - center.y
+                  };
+                }
+              }
+              if (hs.lockedStringId) {
+                const s = state.strings.find((st) => st.id === hs.lockedStringId);
+                if (s && hs.lockOffset) {
+                  s.x1 = center.x + hs.lockOffset.dx1;
+                  s.y1 = center.y + hs.lockOffset.dy1;
+                  s.x2 = center.x + hs.lockOffset.dx2;
+                  s.y2 = center.y + hs.lockOffset.dy2;
+                  s.locked = true;
+                  anyLocked = true;
+                }
+              }
+            } else {
+              hs.lockedStringId = null;
+              hs.lockOffset = null;
+
+              // Check swipe intersection OR rapid flick velocity
+              if (hs.prevTip && dt > 0) {
+                const stepDist = Math.hypot(tip.x - hs.prevTip.x, tip.y - hs.prevTip.y);
+                const vel = (stepDist / Math.max(w, 1)) / dt;
+
+                // 1) Direct fingertip swipe across any string
+                let pluckedBySwipe = false;
+                for (const s of state.strings) {
+                  if (segmentsIntersect(hs.prevTip.x, hs.prevTip.y, tip.x, tip.y, s.x1, s.y1, s.x2, s.y2)) {
+                    pluckString(s, Math.min(1, Math.max(0.4, vel / 1.8)), now);
+                    pluckedBySwipe = true;
+                  }
+                }
+
+                // 2) Rapid hand flick near nearest string
+                if (!pluckedBySwipe && vel >= velThreshold && state.strings.length > 0) {
+                  const nearest = findNearestString(tip.x, tip.y, 260);
+                  if (nearest) {
+                    pluckString(nearest, Math.min(1, (vel - velThreshold * 0.4) / 2.0), now);
+                  }
+                }
+              }
+            }
+
+            hs.prevTip = { x: tip.x, y: tip.y };
+            hs.pinching = pinchFlags[i];
+          }
+
+          if (anyLocked) {
+            setGestureStatus('PINCH LOCKED', 'cyan');
+          } else if (now < state.flickFlashUntil) {
+            setGestureStatus('FLICK PLAY', 'violet');
+          } else {
+            setGestureStatus('READY', 'cyan');
+          }
+        }
+      } else {
+        // Touch Mode single-finger status
+        let anyTouchLocked = false;
+        for (const t of state.activeTouches.values()) {
+          if (t.isLocking && t.lockedStringId) {
+            const s = state.strings.find((st) => st.id === t.lockedStringId);
+            if (s) s.locked = true;
+            anyTouchLocked = true;
+          }
+        }
+        if (anyTouchLocked) {
+          setGestureStatus('PINCH LOCKED', 'cyan');
+        } else if (now < state.flickFlashUntil) {
+          setGestureStatus('FLICK PLAY', 'violet');
+        } else {
+          setGestureStatus('READY', 'cyan');
+        }
+      }
+
+      // --- C. UPDATE STRING PHYSICS & PARTICLES ---
+      for (const s of state.strings) {
+        s.vibrationPhase += dt * 52;
+        s.vibrationAmp *= Math.pow(0.045, dt);
+        if (s.vibrationAmp < 0.15) s.vibrationAmp = 0;
+        s.glowBoost = Math.max(0, s.glowBoost - dt * 2.2);
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx; p.y += p.vy;
+        p.vx *= 0.95; p.vy *= 0.95;
+        p.life -= p.decay;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      for (let i = state.rings.length - 1; i >= 0; i--) {
+        const r = state.rings[i];
+        r.radius += (r.maxRadius - r.radius) * 0.13;
+        r.alpha -= 0.03;
+        if (r.alpha <= 0) state.rings.splice(i, 1);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 10. HOLOGRAPHIC CANVAS RENDERER
+    // --------------------------------------------------------------------------
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function drawBackground(w, h) {
+      ctx.fillStyle = '#030712';
+      ctx.fillRect(0, 0, w, h);
+
+      if (state.mode === 'hand' && state.cameraActive && videoEl.readyState >= 2) {
+        ctx.save();
+        if (state.facingMode === 'user') {
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+        }
+        const vRatio = videoEl.videoWidth / (videoEl.videoHeight || 1);
+        const cRatio = w / (h || 1);
+        let drawW = w, drawH = h, ox = 0, oy = 0;
+        if (cRatio > vRatio) {
+          drawH = w / vRatio;
+          oy = (h - drawH) * 0.5;
+        } else {
+          drawW = h * vRatio;
+          ox = (w - drawW) * 0.5;
+        }
+        ctx.globalAlpha = 0.38;
+        ctx.drawImage(videoEl, ox, oy, drawW, drawH);
+        ctx.restore();
+
+        const tint = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        tint.addColorStop(0, 'rgba(6, 22, 46, 0.42)');
+        tint.addColorStop(1, 'rgba(2, 6, 23, 0.86)');
+        ctx.fillStyle = tint;
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        grad.addColorStop(0, '#0b1630');
+        grad.addColorStop(1, '#020617');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.06)';
+        ctx.lineWidth = 1;
+        const step = 44;
+        ctx.beginPath();
+        for (let x = 0; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+        for (let y = 0; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+        ctx.stroke();
+      }
+    }
+
+    function drawHoloString(s) {
+      const isDeleteTarget = state.deleteTargetId === s.id;
+      const dx = s.x2 - s.x1;
+      const dy = s.y2 - s.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      const hue = 185 + ((s.pitch.midi - 48) / 33) * 115;
+      const glowColor = isDeleteTarget ? '#f43f5e' : `hsl(${hue}, 100%, 58%)`;
+      const coreColor = isDeleteTarget ? '#fda4af' : `hsl(${hue}, 95%, ${72 + s.glowBoost * 20}%)`;
+
+      const segments = 44;
+      const layers = [
+        { width: 10 + s.glowBoost * 7, alpha: 0.2, blur: 22, color: glowColor },
+        { width: 4 + s.glowBoost * 3, alpha: 0.6, blur: 10, color: glowColor },
+        { width: 2, alpha: 0.98, blur: 4, color: isDeleteTarget ? '#ffe4e6' : '#ffffff' }
+      ];
+
+      ctx.save();
+      for (const layer of layers) {
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments;
+          const env = Math.sin(Math.PI * t);
+          const wave =
+            Math.sin(s.vibrationPhase) * env +
+            0.28 * Math.sin(s.vibrationPhase * 2.1) * Math.sin(2 * Math.PI * t);
+          const offset = wave * s.vibrationAmp;
+
+          const px = s.x1 + dx * t + nx * offset;
+          const py = s.y1 + dy * t + ny * offset;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = layer.color;
+        ctx.globalAlpha = layer.alpha;
+        ctx.lineWidth = layer.width;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = layer.blur;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Endpoint nodes
+      drawNode(s.x1, s.y1, coreColor, glowColor);
+      drawNode(s.x2, s.y2, coreColor, glowColor);
+
+      // Midpoint Badge
+      const mx = (s.x1 + s.x2) * 0.5;
+      const my = (s.y1 + s.y2) * 0.5;
+
+      if (isDeleteTarget) {
+        drawPill(mx, my - 26, '✂ RELEASE TO DELETE', '#f43f5e', '#ffe4e6');
+      } else if (s.locked) {
+        // Cyan PINCH LOCK ring
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, my, 22, 0, Math.PI * 2);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+        ctx.restore();
+        drawPill(mx, my - 30, `LOCKED · ${s.pitch.noteName}`, '#22d3ee', '#ecfeff');
+      } else {
+        drawPill(mx, my - 22, `${s.pitch.noteName} · ${Math.round(s.pitch.freq)}Hz`, coreColor, '#ffffff');
+      }
+    }
+
+    function drawPreviewString() {
+      const p = state.previewString;
+      if (!p) return;
+      const len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
+      const pitch = lengthToPitch(len, state.scale);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p.x1, p.y1);
+      ctx.lineTo(p.x2, p.y2);
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+      ctx.restore();
+
+      drawNode(p.x1, p.y1, '#6ee7b7', '#34d399');
+      drawNode(p.x2, p.y2, '#6ee7b7', '#34d399');
+
+      const mx = (p.x1 + p.x2) * 0.5;
+      const my = (p.y1 + p.y2) * 0.5;
+      drawPill(mx, my - 26, `+ ${pitch.noteName} (${Math.round(pitch.freq)}Hz)`, '#34d399', '#ecfdf5');
+    }
+
+    function drawNode(x, y, coreColor, glowColor) {
+      ctx.save();
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPill(cx, cy, text, borderColor, textColor) {
+      ctx.save();
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 18;
+      const ph = 24;
+      const bx = Math.max(8, Math.min(window.innerWidth - pw - 8, cx - pw / 2));
+      const by = Math.max(66, Math.min(window.innerHeight - ph - 12, cy - ph / 2));
+
+      ctx.fillStyle = 'rgba(4, 10, 24, 0.82)';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, pw, ph, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, bx + pw / 2, by + ph / 2 + 0.5);
+      ctx.restore();
+    }
+
+    function drawHandsAndTrails() {
+      // Touch trails
+      for (const t of state.activeTouches.values()) {
+        drawTrail(t.trail, 'rgba(34, 211, 238, ALPHA)');
+      }
+
+      if (state.mode !== 'hand') return;
+
+      drawTrail(state.handStates[0].trail, 'rgba(34, 211, 238, ALPHA)');
+      drawTrail(state.handStates[1].trail, 'rgba(192, 132, 252, ALPHA)');
+
+      state.hands.forEach((lm, idx) => {
+        const primary = idx === 0 ? '#22d3ee' : '#c084fc';
+        ctx.save();
+        ctx.strokeStyle = idx === 0 ? 'rgba(34, 211, 238, 0.45)' : 'rgba(192, 132, 252, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (const [a, b] of HAND_CONNECTIONS) {
+          ctx.moveTo(lm[a].x, lm[a].y);
+          ctx.lineTo(lm[b].x, lm[b].y);
+        }
+        ctx.stroke();
+
+        for (let i = 0; i < lm.length; i++) {
+          const isTip = i === 4 || i === 8;
+          ctx.beginPath();
+          ctx.arc(lm[i].x, lm[i].y, isTip ? 4.5 : 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = isTip ? '#ffffff' : primary;
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawTrail(trail, colorTpl) {
+      if (trail.length < 2) return;
+      for (let i = 1; i < trail.length; i++) {
+        const t = i / trail.length;
+        ctx.beginPath();
+        ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+        ctx.lineTo(trail[i].x, trail[i].y);
+        ctx.strokeStyle = colorTpl.replace('ALPHA', (t * 0.5).toFixed(2));
+        ctx.lineWidth = t * 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    }
+
+    function drawEffects() {
+      for (const r of state.rings) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsla(${r.hue}, 95%, 65%, ${Math.max(0, r.alpha)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const p of state.particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 11. MAIN ANIMATION & MEDIAPIPE FRAME LOOP
+    // --------------------------------------------------------------------------
+    async function pumpMediaPipe() {
+      if (
+        state.mode === 'hand' &&
+        state.cameraActive &&
+        mediaPipeHands &&
+        videoEl.readyState >= 2 &&
+        !state.processingFrame
+      ) {
+        state.processingFrame = true;
+        try {
+          await mediaPipeHands.send({ image: videoEl });
+        } catch (e) {
+          // Ignore transient frame errors
+        } finally {
+          state.processingFrame = false;
+        }
+      }
+    }
+
+    function animate(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTime) / 1000));
+      state.lastFrameTime = now;
+
+      pumpMediaPipe();
+      updateLogic(now, dt);
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      drawBackground(w, h);
+      drawHandsAndTrails();
+      for (const s of state.strings) drawHoloString(s);
+      drawPreviewString();
+      drawEffects();
+
+      requestAnimationFrame(animate);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      initStarterStrings();
+      state.lastFrameTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
