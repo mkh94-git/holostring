@@ -11,7 +11,7 @@
       --panel: rgba(8, 14, 30, 0.88);
       --border: rgba(34, 211, 238, 0.25);
       --cyan: #22d3ee;
-      --violet: #a855f7;
+      --violet: #c084fc;
       --amber: #f59e0b;
       --emerald: #10b981;
       --crimson: #ef4444;
@@ -375,6 +375,7 @@
 
     .legend b { color: var(--text); }
     .c-cyan { color: var(--cyan); }
+    .c-violet { color: var(--violet); }
     .c-amber { color: var(--amber); }
     .c-emerald { color: var(--emerald); }
     .c-crimson { color: var(--crimson); }
@@ -500,15 +501,15 @@
     </div>
 
     <div class="legend">
+      <div><b class="c-cyan">Index (Cyan)</b> + <b class="c-violet">Thumb (Violet)</b> fuse to <b class="c-amber">Amber</b> on pinch.</div>
       <div><b class="c-cyan">Pluck:</b> Swipe or fling across the string body.</div>
-      <div><b class="c-amber">Pivot / Rotate:</b> Pinch <b>1 end</b> to rotate around the opposite anchor.</div>
-      <div><b class="c-cyan">Move / Resize:</b> Pinch <b>both ends</b> to move or change pitch.</div>
-      <div><b class="c-crimson">Delete:</b> Bring both pinched ends close together (release or hold 0.45s).</div>
+      <div><b class="c-amber">Pivot / Resize:</b> Pinch <b>1 end</b> to rotate; grab the <b>other end</b> anytime to resize.</div>
+      <div><b class="c-crimson">Delete:</b> Bring both pinched ends close (release or hold 0.45s).</div>
       <div><b class="c-emerald">Create:</b> Show <b>both hands</b>, pinch in open space &amp; release.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Pinch 1 end to pivot • Pinch both ends to move/delete • 2 hands to create</div>
+  <div class="hint" id="bottomHint">Cyan = Index • Violet = Thumb • Pinch 1 end to pivot, both to resize</div>
 
   <script>
     (() => {
@@ -556,12 +557,18 @@
         fretless: null
       };
       const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+      // Tuned stability thresholds
       const DELETE_HOLD_SEC = 0.45;
       const PINCH_ENTER_RATIO = 0.34;
       const PINCH_EXIT_RATIO = 0.48;
-      const PINCH_GRACE_MS = 140;
-      const CREATE_CONFIRM_SEC = 0.11;
-      const MIN_TWO_HAND_PALM_DIST = 55;
+      const PINCH_ENTER_DEBOUNCE_MS = 55; // eliminates 1-frame finger-overlap glitches
+      const PINCH_GRACE_MS = 150;         // prevents accidental mid-drag drops
+      const HAND_WARMUP_MS = 90;          // ignores brand-new noisy edge detections
+      const CREATE_CONFIRM_SEC = 0.12;
+      const MIN_TWO_HAND_PALM_DIST = 60;
+      const MIN_HAND_SCORE = 0.65;
+      const MIN_PALM_VIDEO_PX = 24;
 
       const settings = {
         mode: 'hand', // 'hand' | 'touch'
@@ -597,6 +604,13 @@
       let handsDetector = null;
       let cameraReady = false;
       let isSendingFrame = false;
+
+      // Adaptive smoothing: steady when aiming slowly, crisp when moving fast
+      function smoothCoord(prev, next, motionDist, slowAlpha = 0.28, fastAlpha = 0.78) {
+        const t = Math.min(1, motionDist / 28);
+        const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
+        return prev + (next - prev) * alpha;
+      }
 
       // ---------- SAFE SCREEN BOUNDS (NO OFF-SCREEN ENDPOINTS) ----------
       function getSafeBounds() {
@@ -958,7 +972,7 @@
         if (Math.abs(d) < 1e-6) return null;
         const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / d;
         const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / d;
-        if (t >= 0 && t <= 1 && u >= 0.07 && u <= 0.93) {
+        if (t >= 0 && t <= 1 && u >= 0.08 && u <= 0.92) {
           return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
         }
         return null;
@@ -1076,8 +1090,8 @@
             handsDetector.setOptions({
               maxNumHands: 2,
               modelComplexity: 1,
-              minDetectionConfidence: 0.65,
-              minTrackingConfidence: 0.6
+              minDetectionConfidence: 0.7,
+              minTrackingConfidence: 0.65
             });
             handsDetector.onResults(onHandResults);
           }
@@ -1104,9 +1118,23 @@
         lastHandFrameTime = now;
         const tr = getVideoTransform();
         const rawList = results.multiHandLandmarks || [];
+        const handedness = results.multiHandedness || [];
 
         const detections = [];
-        for (const lm of rawList) {
+        for (let idx = 0; idx < rawList.length; idx++) {
+          const lm = rawList[idx];
+          const score = handedness[idx]?.score ?? 1;
+          if (score < MIN_HAND_SCORE) continue;
+
+          // Reject tiny distant background false positives
+          const palmPx = Math.hypot((lm[0].x - lm[9].x) * tr.vw, (lm[0].y - lm[9].y) * tr.vh);
+          if (palmPx < MIN_PALM_VIDEO_PX) continue;
+
+          // Reject hands whose palm is mostly outside camera frame
+          const palmNormX = (lm[0].x + lm[9].x) * 0.5;
+          const palmNormY = (lm[0].y + lm[9].y) * 0.5;
+          if (palmNormX < -0.05 || palmNormX > 1.05 || palmNormY < -0.05 || palmNormY > 1.05) continue;
+
           const thumb = mapLandmark(lm[4], tr);
           const index = mapLandmark(lm[8], tr);
           const wristScr = mapLandmark(lm[0], tr);
@@ -1115,15 +1143,15 @@
           const palmY = (wristScr.y + midScr.y) * 0.5;
 
           const isDuplicate = detections.some(
-            d => Math.hypot(d.palmX - palmX, d.palmY - palmY) < 42
+            d => Math.hypot(d.palmX - palmX, d.palmY - palmY) < 46
           );
           if (isDuplicate) continue;
 
-          const palmPx = Math.hypot((lm[0].x - lm[9].x) * tr.vw, (lm[0].y - lm[9].y) * tr.vh);
           const pinchPx = Math.hypot((lm[4].x - lm[8].x) * tr.vw, (lm[4].y - lm[8].y) * tr.vh);
           const ratio = pinchPx / Math.max(12, palmPx);
 
           detections.push({
+            thumb,
             index,
             pinchX: (thumb.x + index.x) * 0.5,
             pinchY: (thumb.y + index.y) * 0.5,
@@ -1155,7 +1183,7 @@
         for (let i = 0; i < detections.length; i++) {
           for (const actor of existing) {
             const dist = Math.hypot(detections[i].palmX - actor.palmX, detections[i].palmY - actor.palmY);
-            if (dist < Math.max(cw, ch) * 0.45) {
+            if (dist < Math.max(cw, ch) * 0.38) {
               pairs.push({ i, actor, dist });
             }
           }
@@ -1170,6 +1198,8 @@
           matched.set(p.i, p.actor);
         }
 
+        const maxJump = Math.max(cw, ch) * 0.26;
+
         for (let i = 0; i < detections.length; i++) {
           const det = detections[i];
           let actor = matched.get(i);
@@ -1180,40 +1210,77 @@
               kind: 'hand',
               x: det.index.x, y: det.index.y,
               prevX: det.index.x, prevY: det.index.y,
+              thumbX: det.thumb.x, thumbY: det.thumb.y,
               pinchX: det.pinchX, pinchY: det.pinchY,
               palmX: det.palmX, palmY: det.palmY,
-              speed: 0,
+              pinchRatio: det.ratio,
+              speedPxPerSec: 0,
               rawPinch: false,
+              pinchStartAt: 0,
               isPinching: false,
               wasPinching: false,
               lastPinchTime: 0,
+              bornAt: now,
+              framesSeen: 1,
               lastSeen: now,
               seenInLatestFrame: true,
+              unprocessedMove: false,
+              teleported: true,
               grab: null,
               landmarks: det.landmarks
             };
             handActors.set(id, actor);
+            continue;
           }
+
+          const frameDt = Math.max(0.016, Math.min(0.12, (now - actor.lastSeen) / 1000));
+          const rawIndexJump = Math.hypot(det.index.x - actor.x, det.index.y - actor.y);
+          const rawThumbJump = Math.hypot(det.thumb.x - actor.thumbX, det.thumb.y - actor.thumbY);
+          const rawPinchJump = Math.hypot(det.pinchX - actor.pinchX, det.pinchY - actor.pinchY);
 
           actor.prevX = actor.x;
           actor.prevY = actor.y;
-          actor.x = actor.x * 0.35 + det.index.x * 0.65;
-          actor.y = actor.y * 0.35 + det.index.y * 0.65;
-          actor.pinchX = actor.pinchX * 0.45 + det.pinchX * 0.55;
-          actor.pinchY = actor.pinchY * 0.45 + det.pinchY * 0.55;
+
+          // Adaptive smoothing: locks steady when aiming, stays snappy when moving fast
+          actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.28, 0.80);
+          actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.28, 0.80);
+          actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.28, 0.80);
+          actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.28, 0.80);
+          actor.pinchX = smoothCoord(actor.pinchX, det.pinchX, rawPinchJump, 0.30, 0.72);
+          actor.pinchY = smoothCoord(actor.pinchY, det.pinchY, rawPinchJump, 0.30, 0.72);
           actor.palmX = det.palmX;
           actor.palmY = det.palmY;
-          actor.speed = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY);
+
+          const movedDist = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY);
+          actor.teleported = rawIndexJump > maxJump;
+          actor.speedPxPerSec = actor.teleported ? 0 : movedDist / frameDt;
+          actor.unprocessedMove = !actor.teleported;
+          actor.framesSeen += 1;
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
           actor.landmarks = det.landmarks;
 
-          if (!actor.rawPinch && det.ratio < PINCH_ENTER_RATIO) actor.rawPinch = true;
-          else if (actor.rawPinch && det.ratio > PINCH_EXIT_RATIO) actor.rawPinch = false;
+          // Smooth pinch ratio slightly to eliminate 1-frame noise
+          actor.pinchRatio = actor.pinchRatio * 0.35 + det.ratio * 0.65;
 
-          if (actor.rawPinch) {
-            actor.isPinching = true;
-            actor.lastPinchTime = now;
+          const isWarmedUp = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
+
+          // Hysteresis + enter debounce (55ms) + release grace (150ms)
+          if (!actor.rawPinch && actor.pinchRatio < PINCH_ENTER_RATIO) {
+            actor.rawPinch = true;
+            actor.pinchStartAt = now;
+          } else if (actor.rawPinch && actor.pinchRatio > PINCH_EXIT_RATIO) {
+            actor.rawPinch = false;
+            actor.pinchStartAt = 0;
+          }
+
+          if (actor.rawPinch && isWarmedUp) {
+            if (!actor.isPinching && now - actor.pinchStartAt >= PINCH_ENTER_DEBOUNCE_MS) {
+              actor.isPinching = true;
+            }
+            if (actor.isPinching) {
+              actor.lastPinchTime = now;
+            }
           } else if (actor.isPinching && now - actor.lastPinchTime > PINCH_GRACE_MS) {
             actor.isPinching = false;
           }
@@ -1236,6 +1303,7 @@
         if (document.body.classList.contains('drawer-open')) return;
         ensureAudio();
         canvas.setPointerCapture(e.pointerId);
+        const now = performance.now();
         const id = `touch-${e.pointerId}`;
         touchActors.set(id, {
           id,
@@ -1244,18 +1312,24 @@
           prevX: e.clientX, prevY: e.clientY,
           pinchX: e.clientX, pinchY: e.clientY,
           palmX: e.clientX, palmY: e.clientY,
-          speed: 0,
+          speedPxPerSec: 0,
           isPinching: true,
           wasPinching: false,
+          bornAt: now,
+          framesSeen: 2,
           seenInLatestFrame: true,
+          unprocessedMove: false,
+          teleported: false,
           grab: null,
-          lastSeen: performance.now()
+          lastSeen: now
         });
       });
 
       canvas.addEventListener('pointermove', (e) => {
         const actor = touchActors.get(`touch-${e.pointerId}`);
         if (!actor) return;
+        const now = performance.now();
+        const dt = Math.max(0.008, Math.min(0.1, (now - actor.lastSeen) / 1000));
         actor.prevX = actor.x;
         actor.prevY = actor.y;
         actor.x = e.clientX;
@@ -1264,8 +1338,9 @@
         actor.pinchY = e.clientY;
         actor.palmX = e.clientX;
         actor.palmY = e.clientY;
-        actor.speed = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY);
-        actor.lastSeen = performance.now();
+        actor.speedPxPerSec = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY) / dt;
+        actor.unprocessedMove = true;
+        actor.lastSeen = now;
       });
 
       function handlePointerEnd(e) {
@@ -1289,9 +1364,10 @@
         return arr;
       }
 
-      // ---------- INTERACTION LOGIC (PIVOT + TWO-END + SAFE BOUNDS) ----------
-      function findEndpointClaim(actor) {
-        const radius = actor.kind === 'hand' ? 54 : 46;
+      // ---------- INTERACTION LOGIC (SEAMLESS PIVOT -> RESIZE + SAFE BOUNDS) ----------
+      function findEndpointClaim(actor, pivotPartnerOnly = false) {
+        const baseRadius = actor.kind === 'hand' ? 56 : 48;
+        const pivotPartnerRadius = actor.kind === 'hand' ? 86 : 68;
         const claimed = new Set();
         const partnerStrings = new Set();
 
@@ -1307,18 +1383,26 @@
         let bestScore = Infinity;
 
         for (const s of strings) {
+          const isPartnerString = partnerStrings.has(s.id);
+          if (pivotPartnerOnly && !isPartnerString) continue;
+
           const ends = [
             { end: 'a', x: s.ax, y: s.ay },
             { end: 'b', x: s.bx, y: s.by }
           ];
+          const allowedRadius = isPartnerString ? pivotPartnerRadius : baseRadius;
+
           for (const ep of ends) {
             if (claimed.has(`${s.id}:${ep.end}`)) continue;
-            const d = Math.hypot(clamped.x - ep.x, clamped.y - ep.y);
-            if (d <= radius) {
-              const score = partnerStrings.has(s.id) ? d * 0.72 : d;
+            const dRaw = Math.hypot(actor.pinchX - ep.x, actor.pinchY - ep.y);
+            const dClamped = Math.hypot(clamped.x - ep.x, clamped.y - ep.y);
+            const d = Math.min(dRaw, dClamped);
+
+            if (d <= allowedRadius) {
+              const score = isPartnerString ? d * 0.45 : d;
               if (score < bestScore) {
                 bestScore = score;
-                best = { stringId: s.id, end: ep.end };
+                best = { stringId: s.id, end: ep.end, x: ep.x, y: ep.y, isPartnerString };
               }
             }
           }
@@ -1372,15 +1456,27 @@
 
         const actors = getAllActors();
 
-        // 1. Pinch enter / exit transitions
+        // 1. Pinch enter / exit transitions + continuous magnet latch onto active PIVOT anchor
         for (const actor of actors) {
           if (actor.isPinching && !actor.wasPinching) {
-            const ep = findEndpointClaim(actor);
+            const ep = findEndpointClaim(actor, false);
             if (ep) {
               actor.grab = { type: 'endpoint', stringId: ep.stringId, end: ep.end };
-              vibrate(12);
+              vibrate(ep.isPartnerString ? 14 : 10);
+              if (ep.isPartnerString) {
+                rings.push({ x: ep.x, y: ep.y, r: 10, maxR: 48, alpha: 0.9, color: '#22d3ee' });
+              }
             } else {
               actor.grab = { type: 'empty' };
+            }
+          } else if (actor.isPinching && actor.grab && actor.grab.type === 'empty') {
+            if (actor.kind === 'hand' || actor.speedPxPerSec < 850) {
+              const ep = findEndpointClaim(actor, true);
+              if (ep) {
+                actor.grab = { type: 'endpoint', stringId: ep.stringId, end: ep.end };
+                vibrate(14);
+                rings.push({ x: ep.x, y: ep.y, r: 10, maxR: 48, alpha: 0.9, color: '#22d3ee' });
+              }
             }
           } else if (!actor.isPinching && actor.wasPinching) {
             releaseActor(actor, false);
@@ -1400,11 +1496,9 @@
             }
           }
 
-          const validPair = actorA && actorB && actorA.kind === actorB.kind &&
-            (actorA.kind === 'touch' || liveHandCount >= 2);
+          const validPair = actorA && actorB && actorA.id !== actorB.id && actorA.kind === actorB.kind;
 
           if (validPair) {
-            // BOTH endpoints pinched -> free move, rotate, resize, or delete (clamped inside safe bounds)
             s.bothGrabbed = true;
             s.singleGrabEnd = null;
             s.singleGrabActor = null;
@@ -1431,7 +1525,6 @@
               vibrate(6);
             }
 
-            // Require BOTH string length AND actual hands to be close (hitting a wall won't false-delete)
             if (len < settings.deleteDist && rawHandDist < settings.deleteDist + 18) {
               s.inDeleteZone = true;
               s.deleteTimer += dt;
@@ -1445,7 +1538,6 @@
               s.deleteProgress = 0;
             }
           } else if (actorA || actorB) {
-            // 1 endpoint pinched -> PIVOT / ROTATE around the opposite fixed endpoint
             const movingEnd = actorA ? 'a' : 'b';
             const activeActor = actorA || actorB;
 
@@ -1482,8 +1574,6 @@
               const rawMy = pivotY + Math.sin(nextAngle) * s.pivotLen;
               const clampedM = clampPoint(rawMx, rawMy);
 
-              // If the rotating end hits a screen edge, gently slide the pivot inward
-              // so the string stays on screen and preserves its length/pitch
               const shiftX = clampedM.x - rawMx;
               const shiftY = clampedM.y - rawMy;
               if (clampedM.hit) anyWallHit = true;
@@ -1572,36 +1662,53 @@
           }
         }
 
-        // Smooth wall boundary feedback alpha
         wallGlowAlpha += ((anyWallHit ? 0.65 : 0) - wallGlowAlpha) * Math.min(1, dt * 10);
 
-        // 4. Swipe & Fling plucking (only when NOT grabbing endpoints or creating)
+        // 4. Swipe & Fling plucking (processed ONCE per camera/touch movement update)
         const sensFactor = 1.65 - settings.sensitivity * 0.11;
-        const swipeMinSpeed = 4.5 * sensFactor;
-        const flingMinSpeed = 24 * sensFactor;
+        const swipeMinSpeed = 160 * sensFactor; // px/sec
+        const flingMinSpeed = 880 * sensFactor; // px/sec
 
         for (const actor of actors) {
+          if (!actor.unprocessedMove) continue;
+          actor.unprocessedMove = false;
+
           const busy = actor.grab && (actor.grab.type === 'endpoint' || actor.grab.type === 'create');
-          if (busy) continue;
-          if (actor.kind === 'hand' && actor.isPinching) continue;
+          if (busy || actor.teleported) {
+            actor.prevX = actor.x;
+            actor.prevY = actor.y;
+            continue;
+          }
+
+          // Ignore hands still warming up or pinching/about to pinch
+          if (actor.kind === 'hand') {
+            const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 3;
+            if (!warmed || actor.isPinching || actor.rawPinch) {
+              actor.prevX = actor.x;
+              actor.prevY = actor.y;
+              continue;
+            }
+          }
 
           let bestFlingStr = null;
           let bestFlingHit = null;
-          let bestFlingDist = 74;
+          let bestFlingDist = 66;
 
           for (const s of strings) {
             if (s.bothGrabbed || s.singleGrabEnd) continue;
             const lastPluck = s.cooldowns.get(actor.id) || 0;
-            if (now - lastPluck < 155) continue;
+            if (now - lastPluck < 175) continue;
 
+            // A) Direct index swipe crossing the string body
             const hit = segIntersect(actor.prevX, actor.prevY, actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
-            if (hit && actor.speed >= swipeMinSpeed) {
+            if (hit && actor.speedPxPerSec >= swipeMinSpeed) {
               s.cooldowns.set(actor.id, now);
-              pluckString(s, hit.x, hit.y, Math.min(1, actor.speed / 34));
+              pluckString(s, hit.x, hit.y, Math.min(1, actor.speedPxPerSec / 1150));
               continue;
             }
 
-            if (actor.kind === 'hand' && actor.speed >= flingMinSpeed) {
+            // B) Fast open-hand air fling near a string
+            if (actor.kind === 'hand' && actor.speedPxPerSec >= flingMinSpeed) {
               const near = distToSegment(actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
               if (near.dist < bestFlingDist) {
                 bestFlingDist = near.dist;
@@ -1613,14 +1720,12 @@
 
           if (bestFlingStr && bestFlingHit) {
             bestFlingStr.cooldowns.set(actor.id, now);
-            pluckString(bestFlingStr, bestFlingHit.x, bestFlingHit.y, Math.min(1, actor.speed / 45));
+            pluckString(bestFlingStr, bestFlingHit.x, bestFlingHit.y, Math.min(1, actor.speedPxPerSec / 1500));
           }
 
-          if (actor.kind === 'touch') {
-            actor.prevX = actor.x;
-            actor.prevY = actor.y;
-            actor.speed *= 0.5;
-          }
+          // Consume movement segment so next render frame won't double-trigger
+          actor.prevX = actor.x;
+          actor.prevY = actor.y;
         }
       }
 
@@ -1667,7 +1772,6 @@
           ctx.stroke();
         }
 
-        // Subtle safe-zone border glow when an endpoint bumps the screen edge
         if (wallGlowAlpha > 0.02) {
           const b = getSafeBounds();
           ctx.save();
@@ -1704,7 +1808,6 @@
           else if (s.bothGrabbed) baseColor = '#38bdf8';
           else if (s.singleGrabEnd) baseColor = '#f59e0b';
 
-          // Subtle orbit guide ring while pivoting on 1 end
           if (s.singleGrabEnd) {
             const px = s.singleGrabEnd === 'a' ? s.bx : s.ax;
             const py = s.singleGrabEnd === 'a' ? s.by : s.ay;
@@ -1795,13 +1898,21 @@
             ctx.fill();
 
             if (isPivotAnchor) {
-              // Anchor crosshair ring indicating this end is the fixed pivot
               ctx.beginPath();
-              ctx.arc(x, y, 15 + pulse * 4, 0, Math.PI * 2);
-              ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
-              ctx.lineWidth = 2;
+              ctx.arc(x, y, 16 + pulse * 8, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(34, 211, 238, ${0.9 - pulse * 0.35})`;
+              ctx.lineWidth = 2.2;
               ctx.stroke();
-              drawTag(x, y - 26, 'PIVOT', '#22d3ee');
+
+              ctx.setLineDash([4, 5]);
+              ctx.beginPath();
+              ctx.arc(x, y, settings.mode === 'hand' ? 44 : 36, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              drawTag(x, y - 30, 'PIVOT · GRAB TO RESIZE', '#22d3ee');
             }
             ctx.restore();
           };
@@ -1886,41 +1997,103 @@
         }
       }
 
+      function drawFingerMarker(x, y, color, ringColor) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 11, 0, Math.PI * 2);
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.restore();
+      }
+
       function drawHandsAndPointers() {
         for (const actor of getAllActors()) {
           if (actor.kind === 'hand' && actor.landmarks && actor.landmarks.length === 21) {
             const lm = actor.landmarks;
-            const bones = [
-              [0,1],[1,2],[2,3],[3,4],
-              [0,5],[5,6],[6,7],[7,8],
+            const otherBones = [
               [5,9],[9,10],[10,11],[11,12],
               [9,13],[13,14],[14,15],[15,16],
               [13,17],[17,18],[18,19],[19,20],[0,17]
             ];
+            const thumbBones = [[0,1],[1,2],[2,3],[3,4]];
+            const indexBones = [[0,5],[5,6],[6,7],[7,8]];
+
             ctx.save();
-            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.5)' : 'rgba(34, 211, 238, 0.35)';
-            ctx.lineWidth = 1.6;
+            // Subtle hand frame
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.lineWidth = 1.3;
             ctx.beginPath();
-            for (const [a, b] of bones) {
+            for (const [a, b] of otherBones) {
               ctx.moveTo(lm[a].x, lm[a].y);
               ctx.lineTo(lm[b].x, lm[b].y);
             }
             ctx.stroke();
 
+            // Highlighted Thumb chain (violet -> amber on pinch)
+            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.7)' : 'rgba(192, 132, 252, 0.55)';
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(actor.x, actor.y, 7, 0, Math.PI * 2);
-            ctx.fillStyle = actor.isPinching ? '#f59e0b' : '#22d3ee';
-            ctx.shadowColor = ctx.fillStyle;
-            ctx.shadowBlur = 12;
-            ctx.fill();
+            for (const [a, b] of thumbBones) {
+              ctx.moveTo(lm[a].x, lm[a].y);
+              ctx.lineTo(lm[b].x, lm[b].y);
+            }
+            ctx.stroke();
 
+            // Highlighted Index chain (cyan -> amber on pinch)
+            ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.7)' : 'rgba(34, 211, 238, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (const [a, b] of indexBones) {
+              ctx.moveTo(lm[a].x, lm[a].y);
+              ctx.lineTo(lm[b].x, lm[b].y);
+            }
+            ctx.stroke();
+
+            // Live pinch proximity bridge between Thumb & Index
+            if (actor.pinchRatio < 0.85) {
+              const closeness = Math.max(0, Math.min(1, (0.85 - actor.pinchRatio) / (0.85 - PINCH_ENTER_RATIO)));
+              ctx.save();
+              ctx.setLineDash(actor.isPinching ? [] : [4, 4]);
+              ctx.strokeStyle = actor.isPinching
+                ? 'rgba(251, 191, 36, 0.95)'
+                : `rgba(251, 191, 36, ${0.2 + closeness * 0.6})`;
+              ctx.lineWidth = actor.isPinching ? 3 : 1.5 + closeness * 1.2;
+              ctx.beginPath();
+              ctx.moveTo(actor.thumbX, actor.thumbY);
+              ctx.lineTo(actor.x, actor.y);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Distinct fingertip indicators: Index (Cyan) & Thumb (Violet), fusing to Amber on pinch
             if (actor.isPinching) {
+              drawFingerMarker(actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.75)');
+              drawFingerMarker(actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.75)');
+
               const cp = clampPoint(actor.pinchX, actor.pinchY);
               ctx.beginPath();
-              ctx.arc(cp.x, cp.y, 16, 0, Math.PI * 2);
+              ctx.arc(cp.x, cp.y, 17, 0, Math.PI * 2);
               ctx.strokeStyle = '#fbbf24';
-              ctx.lineWidth = 2.2;
+              ctx.shadowColor = '#f59e0b';
+              ctx.shadowBlur = 12;
+              ctx.lineWidth = 2.4;
               ctx.stroke();
+            } else {
+              drawFingerMarker(actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.55)');
+              drawFingerMarker(actor.thumbX, actor.thumbY, '#c084fc', 'rgba(192, 132, 252, 0.55)');
             }
             ctx.restore();
           } else if (actor.kind === 'touch') {
@@ -2048,8 +2221,8 @@
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
         bottomHint.textContent = isHand
-          ? 'Pinch 1 end to pivot • Pinch both ends to move/delete • 2 hands to create'
-          : 'Touch 1 end to pivot • Touch both ends to move/delete • 2 fingers to create';
+          ? 'Cyan = Index • Violet = Thumb • Pinch 1 end to pivot, both to resize'
+          : 'Touch 1 end to pivot • Touch other end anytime to resize • 2 fingers to create';
 
         if (isHand) {
           startCamera();
