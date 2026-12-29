@@ -3,18 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Interactive Holographic Launcher</title>
+  <title>HoloHub — Living Orb v2</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
-      --bg: #030612;
-      --panel: rgba(7, 13, 28, 0.90);
+      --bg: #030611;
+      --panel: rgba(7, 13, 28, 0.92);
       --primary: #22d3ee;
       --secondary: #a855f7;
       --accent: #f59e0b;
-      --pink: #f472b6;
-      --emerald: #10b981;
-      --crimson: #ef4444;
       --border: rgba(34, 211, 238, 0.28);
       --text: #e2e8f0;
       --muted: #94a3b8;
@@ -54,22 +51,10 @@
       width: 100%;
       height: 100%;
       display: block;
-      z-index: 1;
       touch-action: none;
     }
 
-    /* Hand overlay floats ABOVE both the Orb and the Menu */
-    #handCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-      z-index: 45;
-      pointer-events: none;
-    }
-
-    /* Top Minimal HUD */
+    /* Minimal Top HUD */
     .hud {
       position: fixed;
       top: max(10px, env(safe-area-inset-top));
@@ -80,7 +65,7 @@
       justify-content: space-between;
       gap: 8px;
       pointer-events: none;
-      z-index: 35;
+      z-index: 20;
     }
 
     .hud-group {
@@ -106,13 +91,6 @@
       color: var(--text);
     }
 
-    .pill-btn {
-      cursor: pointer;
-      transition: transform 0.14s, border-color 0.15s;
-    }
-
-    .pill-btn:active { transform: scale(0.95); }
-
     .ver-tag {
       font-size: 10px;
       color: var(--muted);
@@ -127,19 +105,20 @@
       box-shadow: 0 0 8px var(--primary);
     }
 
-    .dot.warn { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-    .dot.err { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
-    .dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .dot.warn { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+    .dot.err { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .dot.ok { background: #10b981; box-shadow: 0 0 8px #10b981; }
 
-    .mood-pill {
+    .state-pill {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11px;
-      text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--primary);
+      text-transform: uppercase;
     }
 
     .sound-btn {
+      cursor: pointer;
       border-color: rgba(245, 158, 11, 0.65);
       background: rgba(245, 158, 11, 0.16);
       color: #fde68a;
@@ -153,7 +132,7 @@
       50% { box-shadow: 0 0 14px 2px rgba(245, 158, 11, 0.45); }
     }
 
-    /* Camera Diagnostic Banner */
+    /* Camera Error Banner */
     .banner {
       position: fixed;
       top: max(56px, calc(env(safe-area-inset-top) + 46px));
@@ -166,7 +145,7 @@
       padding: 12px 14px;
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      z-index: 42;
+      z-index: 30;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     }
 
@@ -174,279 +153,7 @@
     .banner-msg { font-size: 12px; color: var(--muted); line-height: 1.4; margin-bottom: 10px; }
     .banner-actions { display: flex; gap: 8px; }
 
-    /* Big-Icon Holographic Carousel Menu Overlay */
-    .menu-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 72px 16px 64px;
-      background: radial-gradient(circle at center, rgba(4, 10, 26, 0.62) 0%, rgba(2, 5, 14, 0.86) 100%);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      opacity: 0;
-      transform: scale(0.92);
-      pointer-events: none;
-      transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-      touch-action: none;
-    }
-
-    .menu-open .menu-overlay {
-      opacity: 1;
-      transform: scale(1);
-      pointer-events: auto;
-    }
-
-    .menu-kicker {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      color: var(--primary);
-      opacity: 0.9;
-      margin-bottom: 14px;
-    }
-
-    .carousel-stage {
-      position: relative;
-      width: min(96vw, 520px);
-      height: min(56vh, 340px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .nav-arrow {
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: rgba(6, 12, 28, 0.68);
-      color: var(--text);
-      font-size: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      z-index: 5;
-      backdrop-filter: blur(8px);
-      transition: transform 0.14s, border-color 0.2s;
-    }
-
-    .nav-arrow:active { transform: translateY(-50%) scale(0.9); }
-    .nav-arrow.left { left: 4px; }
-    .nav-arrow.right { right: 4px; }
-
-    .carousel-track {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .app-card {
-      position: absolute;
-      width: min(64vw, 250px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      cursor: pointer;
-      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease, filter 0.32s ease;
-    }
-
-    .app-card.pos-center {
-      transform: translateX(0) scale(1);
-      opacity: 1;
-      z-index: 3;
-      filter: none;
-    }
-
-    .app-card.pos-left {
-      transform: translateX(-68%) scale(0.62);
-      opacity: 0.34;
-      z-index: 2;
-      filter: blur(1px);
-    }
-
-    .app-card.pos-right {
-      transform: translateX(68%) scale(0.62);
-      opacity: 0.34;
-      z-index: 2;
-      filter: blur(1px);
-    }
-
-    .app-card.pos-hidden {
-      transform: translateX(0) scale(0.4);
-      opacity: 0;
-      z-index: 1;
-      pointer-events: none;
-    }
-
-    .icon-orb-frame {
-      position: relative;
-      width: min(46vw, 178px);
-      height: min(46vw, 178px);
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.08), rgba(6, 14, 34, 0.78));
-      border: 2px solid var(--card-color, var(--primary));
-      box-shadow:
-        0 0 36px -6px var(--card-color, var(--primary)),
-        inset 0 0 28px -8px var(--card-color, var(--primary));
-      margin-bottom: 16px;
-      transition: transform 0.2s, box-shadow 0.2s;
-    }
-
-    .app-card.pos-center .icon-orb-frame::before {
-      content: "";
-      position: absolute;
-      inset: -10px;
-      border-radius: 50%;
-      border: 1px dashed var(--card-color, var(--primary));
-      opacity: 0.45;
-      animation: slowSpin 14s linear infinite;
-    }
-
-    .app-card.pos-center:active .icon-orb-frame {
-      transform: scale(0.94);
-    }
-
-    @keyframes slowSpin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-
-    .icon-orb-frame svg {
-      width: 54%;
-      height: 54%;
-      stroke: var(--card-color, var(--primary));
-      fill: none;
-      stroke-width: 1.75;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      filter: drop-shadow(0 0 10px var(--card-color, var(--primary)));
-    }
-
-    .app-badge {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-      border: 1px solid rgba(16, 185, 129, 0.55);
-      background: rgba(16, 185, 129, 0.14);
-      color: #6ee7b7;
-    }
-
-    .app-badge.soon {
-      border-color: rgba(148, 163, 184, 0.35);
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--muted);
-    }
-
-    .app-title {
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      color: #f8fafc;
-      margin-bottom: 4px;
-    }
-
-    .app-desc {
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.4;
-      max-width: 240px;
-    }
-
-    .carousel-dots {
-      display: flex;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .c-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 99px;
-      background: rgba(148, 163, 184, 0.3);
-      transition: width 0.25s, background 0.25s;
-    }
-
-    .c-dot.active {
-      width: 24px;
-      background: var(--primary);
-      box-shadow: 0 0 10px var(--primary);
-    }
-
-    .menu-actions {
-      display: flex;
-      gap: 10px;
-      margin-top: 20px;
-    }
-
-    .menu-cta {
-      padding: 10px 20px;
-      border-radius: 999px;
-      border: 1px solid var(--primary);
-      background: rgba(34, 211, 238, 0.16);
-      color: #f8fafc;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      cursor: pointer;
-    }
-
-    .menu-close {
-      padding: 10px 16px;
-      border-radius: 999px;
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      background: rgba(15, 23, 42, 0.72);
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .toast {
-      position: fixed;
-      top: max(62px, calc(env(safe-area-inset-top) + 52px));
-      left: 50%;
-      transform: translateX(-50%) translateY(-10px);
-      padding: 8px 16px;
-      border-radius: 999px;
-      background: rgba(8, 15, 34, 0.92);
-      border: 1px solid var(--primary);
-      color: #f8fafc;
-      font-size: 12px;
-      font-weight: 600;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.22s, transform 0.22s;
-      z-index: 60;
-      white-space: nowrap;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    /* Samsung Edge-Style Handle */
+    /* Samsung Edge-Style Right Handle */
     .edge-handle {
       position: fixed;
       right: 0;
@@ -458,7 +165,7 @@
       align-items: center;
       justify-content: flex-end;
       padding-right: 4px;
-      z-index: 40;
+      z-index: 35;
       cursor: pointer;
       touch-action: none;
     }
@@ -475,7 +182,7 @@
     .edge-handle:active .edge-bar { width: 9px; }
     .drawer-open .edge-handle { opacity: 0; pointer-events: none; }
 
-    /* Drawer Backdrop & Slide-Out Settings */
+    /* Slide-Out Settings Drawer */
     .backdrop {
       position: fixed;
       inset: 0;
@@ -483,7 +190,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.24s ease;
-      z-index: 50;
+      z-index: 38;
     }
 
     .drawer-open .backdrop { opacity: 1; pointer-events: auto; }
@@ -500,7 +207,7 @@
       -webkit-backdrop-filter: blur(18px);
       transform: translateX(100%);
       transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 55;
+      z-index: 40;
       display: flex;
       flex-direction: column;
       padding: max(16px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
@@ -592,7 +299,9 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
+      text-decoration: none;
+      text-align: center;
+      display: block;
     }
 
     .btn.active, .btn.primary {
@@ -639,7 +348,6 @@
 
     .legend b { color: var(--text); }
 
-    /* Bottom Hint */
     .hint {
       position: fixed;
       bottom: max(12px, env(safe-area-inset-bottom));
@@ -653,27 +361,26 @@
       color: var(--muted);
       white-space: nowrap;
       pointer-events: none;
-      z-index: 35;
+      z-index: 15;
     }
   </style>
 </head>
 <body>
   <video id="video" playsinline muted autoplay></video>
   <canvas id="canvas"></canvas>
-  <canvas id="handCanvas"></canvas>
 
   <!-- Minimal Top HUD -->
   <div class="hud">
     <div class="hud-group">
-      <div class="pill" id="statusPill">
+      <div class="pill">
         <span class="dot warn" id="statusDot"></span>
         <span id="statusText">Starting Camera...</span>
-        <span class="ver-tag">HUB v1</span>
+        <span class="ver-tag">ORB v2</span>
       </div>
     </div>
     <div class="hud-group">
-      <button class="pill pill-btn sound-btn" id="soundBtn">Tap for Sound</button>
-      <div class="pill mood-pill" id="moodPill">CALM</div>
+      <button class="pill sound-btn" id="soundBtn">Tap for Sound</button>
+      <div class="pill state-pill" id="statePill">IDLE</div>
     </div>
   </div>
 
@@ -687,44 +394,31 @@
     </div>
   </div>
 
-  <!-- Toast feedback -->
-  <div class="toast" id="toast"></div>
-
-  <!-- Big-Icon Swipeable App Menu Overlay -->
-  <div class="menu-overlay" id="menuOverlay">
-    <div class="menu-kicker">SWIPE LEFT OR RIGHT TO BROWSE</div>
-    <div class="carousel-stage" id="carouselStage">
-      <button class="nav-arrow left" id="prevAppBtn" aria-label="Previous App">‹</button>
-      <div class="carousel-track" id="carouselTrack"></div>
-      <button class="nav-arrow right" id="nextAppBtn" aria-label="Next App">›</button>
-    </div>
-    <div class="carousel-dots" id="carouselDots"></div>
-    <div class="menu-actions">
-      <button class="menu-cta" id="launchBtn">Launch App</button>
-      <button class="menu-close" id="closeMenuBtn">Back to Orb</button>
-    </div>
-  </div>
-
   <!-- Samsung Edge-Style Right Handle -->
-  <div class="edge-handle" id="edgeHandle" title="Hub Settings">
+  <div class="edge-handle" id="edgeHandle" title="Orb Settings">
     <div class="edge-bar"></div>
   </div>
 
-  <!-- Slide-Out Global Hub Settings Drawer -->
+  <!-- Slide-Out Settings Drawer -->
   <div class="backdrop" id="backdrop"></div>
   <aside class="drawer" id="drawer">
     <div class="drawer-header">
-      <div class="brand">HOLOHUB</div>
+      <div class="brand">HOLO ORB</div>
       <button class="icon-btn" id="closeDrawerBtn">✕</button>
     </div>
 
     <div class="section">
-      <div class="label"><span>Global Theme</span><span id="themeName">Cyber Cyan</span></div>
+      <div class="label"><span>Theme</span><span id="themeName">Cyber Cyan</span></div>
       <div class="theme-grid" id="themeGrid"></div>
     </div>
 
     <div class="section">
-      <div class="label"><span>Master App Volume</span><span id="volVal">75%</span></div>
+      <div class="label"><span>Spin Sensitivity</span><span id="spinSensVal">Medium</span></div>
+      <input type="range" id="spinSensSlider" min="1" max="10" value="6" />
+    </div>
+
+    <div class="section">
+      <div class="label"><span>Master Volume</span><span id="volVal">75%</span></div>
       <input type="range" id="volSlider" min="0" max="100" value="75" />
     </div>
 
@@ -747,7 +441,7 @@
         <input type="checkbox" id="hapticsToggle" checked />
       </label>
       <label class="toggle-row">
-        <span>Finger Indicators [I]/[T]</span>
+        <span>Finger Markers [I]/[T]</span>
         <input type="checkbox" id="markersToggle" checked />
       </label>
       <label class="toggle-row">
@@ -757,118 +451,34 @@
     </div>
 
     <div class="section">
-      <button class="btn primary" id="drawerMenuBtn" style="width:100%">Open App Menu</button>
+      <a class="btn primary" href="holostring.html">Open HoloString →</a>
     </div>
 
     <div class="legend">
-      <div><b>Approach Orb:</b> Orb senses your hand &amp; reaches toward you.</div>
-      <div><b>Move Hand:</b> Spin &amp; pan the living sphere in 3D.</div>
-      <div><b>Pinch:</b> Brake &amp; stop the orb immediately.</div>
-      <div><b>Hold Open Palm (3s):</b> Hold at orb center to open the big-icon menu.</div>
-      <div><b>Menu Swipe:</b> Swipe left/right with hand or finger; pinch or tap icon to launch.</div>
+      <div><b>Move Hand:</b> Directly pan &amp; spin the centered 3D orb.</div>
+      <div><b>Hold Hand Nearby:</b> A living energy ray reaches out toward your finger.</div>
+      <div><b>Pinch ([I] + [T]):</b> Instantly brake &amp; stop the orb.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Move hand to spin • Pinch to stop • Hold open palm at center (3s) for menu</div>
+  <div class="hint" id="bottomHint">Move hand to spin • Hold finger nearby for energy ray • Pinch to stop</div>
 
   <script>
     (() => {
-      // ---------- THEMES & PERSISTENT HUB SETTINGS ----------
+      // ---------- THEMES & SETTINGS ----------
       const STORAGE_KEY = 'holohub_settings';
       const THEMES = {
-        cyan: {
-          name: 'Cyber Cyan',
-          primary: '#22d3ee',
-          secondary: '#a855f7',
-          accent: '#f59e0b',
-          pRgb: [34, 211, 238],
-          sRgb: [168, 85, 247]
-        },
-        jarvis: {
-          name: 'Jarvis Gold',
-          primary: '#f59e0b',
-          secondary: '#38bdf8',
-          accent: '#fef08a',
-          pRgb: [245, 158, 11],
-          sRgb: [56, 189, 248]
-        },
-        emerald: {
-          name: 'Matrix Emerald',
-          primary: '#10b981',
-          secondary: '#22d3ee',
-          accent: '#a3e635',
-          pRgb: [16, 185, 129],
-          sRgb: [34, 211, 238]
-        },
-        synth: {
-          name: 'Synthwave',
-          primary: '#c084fc',
-          secondary: '#f472b6',
-          accent: '#38bdf8',
-          pRgb: [192, 132, 252],
-          sRgb: [244, 114, 182]
-        },
-        crimson: {
-          name: 'Core Crimson',
-          primary: '#f43f5e',
-          secondary: '#fb923c',
-          accent: '#fde047',
-          pRgb: [244, 63, 94],
-          sRgb: [251, 146, 60]
-        }
+        cyan:    { name: 'Cyber Cyan',     primary: '#22d3ee', secondary: '#a855f7', pRgb: [34, 211, 238],  sRgb: [168, 85, 247] },
+        jarvis:  { name: 'Jarvis Gold',    primary: '#f59e0b', secondary: '#38bdf8', pRgb: [245, 158, 11],  sRgb: [56, 189, 248] },
+        emerald: { name: 'Matrix Emerald', primary: '#10b981', secondary: '#22d3ee', pRgb: [16, 185, 129],  sRgb: [34, 211, 238] },
+        synth:   { name: 'Synthwave',      primary: '#c084fc', secondary: '#f472b6', pRgb: [192, 132, 252], sRgb: [244, 114, 182] },
+        crimson: { name: 'Core Crimson',   primary: '#f43f5e', secondary: '#fb923c', pRgb: [244, 63, 94],   sRgb: [251, 146, 60] }
       };
-
-      const APPS = [
-        {
-          id: 'holostring',
-          title: 'HoloString',
-          desc: 'Play & sculpt glowing holographic harp strings in mid-air.',
-          href: 'holostring.html',
-          ready: true,
-          color: '#22d3ee',
-          icon: `<svg viewBox="0 0 64 64"><path d="M12 16 L52 16 M10 32 Q32 22 54 32 M12 48 L52 48"/><circle cx="12" cy="16" r="3.5"/><circle cx="52" cy="16" r="3.5"/><circle cx="10" cy="32" r="3.5"/><circle cx="54" cy="32" r="3.5"/><circle cx="12" cy="48" r="3.5"/><circle cx="52" cy="48" r="3.5"/></svg>`
-        },
-        {
-          id: 'hololaser',
-          title: 'HoloLaser',
-          desc: 'Pivot holographic mirrors & split RGB beams to hit targets.',
-          href: null,
-          ready: false,
-          color: '#f43f5e',
-          icon: `<svg viewBox="0 0 64 64"><path d="M8 46 L30 24 L54 38"/><path d="M24 14 L38 28" stroke-width="3"/><circle cx="54" cy="38" r="5"/><path d="M30 24 L46 14" stroke-dasharray="3 3"/></svg>`
-        },
-        {
-          id: 'holoblueprint',
-          title: 'HoloBlueprint',
-          desc: 'Inspect & explode 3D wireframe models with two-hand gestures.',
-          href: null,
-          ready: false,
-          color: '#f59e0b',
-          icon: `<svg viewBox="0 0 64 64"><polygon points="32,10 52,21 52,43 32,54 12,43 12,21"/><path d="M32 10 L32 32 M32 32 L52 21 M32 32 L12 21 M32 32 L32 54"/></svg>`
-        },
-        {
-          id: 'hologravity',
-          title: 'HoloGravity',
-          desc: 'Spawn orbital comets & bend gravity wells with your palms.',
-          href: null,
-          ready: false,
-          color: '#a855f7',
-          icon: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="10"/><ellipse cx="32" cy="32" rx="24" ry="9" transform="rotate(-24 32 32)"/><circle cx="51" cy="23" r="3.2"/></svg>`
-        },
-        {
-          id: 'settings',
-          title: 'Hub Settings',
-          desc: 'Change global theme, volume, camera & tracking preferences.',
-          action: 'settings',
-          ready: true,
-          color: '#10b981',
-          icon: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="9"/><path d="M32 11 V17 M32 47 V53 M11 32 H17 M47 32 H53 M17 17 L21 21 M43 43 L47 47 M47 17 L43 21 M21 43 L17 47"/></svg>`
-        }
-      ];
 
       function loadSettings() {
         const defaults = {
           theme: 'cyan',
+          spinSensitivity: 6,
           volume: 75,
           mode: 'hand',
           facingMode: 'user',
@@ -877,8 +487,7 @@
           batterySaver: false
         };
         try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-          return { ...defaults, ...saved };
+          return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
         } catch (_) {
           return defaults;
         }
@@ -893,34 +502,23 @@
       const video = document.getElementById('video');
       const canvas = document.getElementById('canvas');
       const ctx = canvas.getContext('2d');
-      const handCanvas = document.getElementById('handCanvas');
-      const hctx = handCanvas.getContext('2d');
-
       const statusDot = document.getElementById('statusDot');
       const statusText = document.getElementById('statusText');
-      const moodPill = document.getElementById('moodPill');
+      const statePill = document.getElementById('statePill');
       const soundBtn = document.getElementById('soundBtn');
       const camBanner = document.getElementById('camBanner');
       const camBannerTitle = document.getElementById('camBannerTitle');
       const camBannerMsg = document.getElementById('camBannerMsg');
       const retryCamBtn = document.getElementById('retryCamBtn');
       const useTouchBtn = document.getElementById('useTouchBtn');
-      const toastEl = document.getElementById('toast');
-
-      const menuOverlay = document.getElementById('menuOverlay');
-      const carouselTrack = document.getElementById('carouselTrack');
-      const carouselDots = document.getElementById('carouselDots');
-      const prevAppBtn = document.getElementById('prevAppBtn');
-      const nextAppBtn = document.getElementById('nextAppBtn');
-      const launchBtn = document.getElementById('launchBtn');
-      const closeMenuBtn = document.getElementById('closeMenuBtn');
-
       const edgeHandle = document.getElementById('edgeHandle');
       const backdrop = document.getElementById('backdrop');
       const drawer = document.getElementById('drawer');
       const closeDrawerBtn = document.getElementById('closeDrawerBtn');
       const themeGrid = document.getElementById('themeGrid');
       const themeName = document.getElementById('themeName');
+      const spinSensSlider = document.getElementById('spinSensSlider');
+      const spinSensVal = document.getElementById('spinSensVal');
       const volSlider = document.getElementById('volSlider');
       const volVal = document.getElementById('volVal');
       const modeHandBtn = document.getElementById('modeHandBtn');
@@ -930,10 +528,9 @@
       const hapticsToggle = document.getElementById('hapticsToggle');
       const markersToggle = document.getElementById('markersToggle');
       const batteryToggle = document.getElementById('batteryToggle');
-      const drawerMenuBtn = document.getElementById('drawerMenuBtn');
       const bottomHint = document.getElementById('bottomHint');
 
-      // ---------- AUDIO ENGINE ----------
+      // ---------- AUDIO ----------
       let audioCtx = null;
       let masterGain = null;
 
@@ -962,29 +559,19 @@
       });
       soundBtn.addEventListener('click', (e) => { e.stopPropagation(); ensureAudio(); });
 
-      function playTone(freq, endFreq, dur = 0.16, vol = 0.16, type = 'sine') {
+      function playTone(f1, f2, dur = 0.14, vol = 0.16, type = 'sine') {
         if (!audioCtx || audioCtx.state !== 'running' || settings.volume <= 0) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const g = audioCtx.createGain();
         osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+        osc.frequency.setValueAtTime(f1, now);
+        if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
         g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(vol, now + 0.015);
+        g.gain.linearRampToValueAtTime(vol, now + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now);
-        osc.stop(now + dur + 0.02);
-      }
-
-      function playBrakeSfx() { playTone(210, 95, 0.14, 0.22, 'triangle'); }
-      function playSwipeSfx(dir) { playTone(dir > 0 ? 340 : 460, dir > 0 ? 520 : 300, 0.12, 0.14, 'sine'); }
-      function playCuriousSfx() { playTone(440, 587, 0.22, 0.08, 'sine'); }
-      function playMenuOpenSfx() {
-        playTone(330, 660, 0.35, 0.16, 'sine');
-        setTimeout(() => playTone(495, 990, 0.35, 0.12, 'triangle'), 65);
+        osc.connect(g); g.connect(masterGain);
+        osc.start(now); osc.stop(now + dur + 0.02);
       }
 
       function vibrate(pattern) {
@@ -992,15 +579,7 @@
         try { navigator.vibrate(pattern); } catch (_) {}
       }
 
-      let toastTimer = null;
-      function showToast(msg) {
-        toastEl.textContent = msg;
-        toastEl.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
-      }
-
-      // ---------- QUATERNION 3D MATH (ZERO GIMBAL LOCK) ----------
+      // ---------- 3D QUATERNION MATH ----------
       function qFromAxisAngle(ax, ay, az, angle) {
         const len = Math.hypot(ax, ay, az) || 1;
         const half = angle * 0.5;
@@ -1024,85 +603,117 @@
 
       function qRotateVec(q, vx, vy, vz) {
         const qx = q[0], qy = q[1], qz = q[2], qw = q[3];
-        const ix =  qw * vx + qy * vz - qz * vy;
-        const iy =  qw * vy + qz * vx - qx * vz;
-        const iz =  qw * vz + qx * vy - qy * vx;
-        const iw = -qx * vx - qy * vy - qz * vz;
+        const tx =  qw * vx + qy * vz - qz * vy;
+        const ty =  qw * vy + qz * vx - qx * vz;
+        const tz =  qw * vz + qx * vy - qy * vx;
+        const tw = -qx * vx - qy * vy - qz * vz;
         return [
-          ix * qw + iw * -qx + iy * -qz - iz * -qy,
-          iy * qw + iw * -qy + iz * -qx - ix * -qz,
-          iz * qw + iw * -qz + ix * -qy - iy * -qx
+          tx * qw - tw * qx - ty * qz + tz * qy,
+          ty * qw - tw * qy - tz * qx + tx * qz,
+          tz * qw - tw * qz - tx * qy + ty * qx
         ];
       }
 
-      // ---------- LIVING ORB STATE ----------
+      // ---------- GEODESIC ICOSPHERE GENERATOR ----------
+      function buildIcosphere(subdivisions) {
+        const t = (1 + Math.sqrt(5)) / 2;
+        const verts = [
+          [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+          [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+          [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+        ].map(([x, y, z]) => {
+          const l = Math.hypot(x, y, z);
+          return [x / l, y / l, z / l];
+        });
+
+        let faces = [
+          [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+          [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+          [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+          [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+        ];
+
+        const midCache = new Map();
+        function getMid(a, b) {
+          const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+          if (midCache.has(key)) return midCache.get(key);
+          const va = verts[a], vb = verts[b];
+          const mx = (va[0] + vb[0]) * 0.5;
+          const my = (va[1] + vb[1]) * 0.5;
+          const mz = (va[2] + vb[2]) * 0.5;
+          const l = Math.hypot(mx, my, mz) || 1;
+          const idx = verts.length;
+          verts.push([mx / l, my / l, mz / l]);
+          midCache.set(key, idx);
+          return idx;
+        }
+
+        for (let s = 0; s < subdivisions; s++) {
+          const next = [];
+          for (const [a, b, c] of faces) {
+            const ab = getMid(a, b);
+            const bc = getMid(b, c);
+            const ca = getMid(c, a);
+            next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+          }
+          faces = next;
+        }
+
+        // Deduplicated unique edge list
+        const edgeSet = new Set();
+        const edges = [];
+        for (const [a, b, c] of faces) {
+          for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+            const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+            if (!edgeSet.has(key)) {
+              edgeSet.add(key);
+              edges.push([u, v]);
+            }
+          }
+        }
+        return { verts, edges };
+      }
+
+      const outerShell = buildIcosphere(2); // 162 verts, 480 edges
+      const innerShell = buildIcosphere(1); // 42 verts, 120 edges
+
+      // ---------- ORB STATE (ALWAYS CENTER-LOCKED) ----------
       let cw = window.innerWidth;
       let ch = window.innerHeight;
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      // Fibonacci sphere lattice points
-      const SPHERE_POINTS = [];
-      const NUM_PTS = 155;
-      const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-      for (let i = 0; i < NUM_PTS; i++) {
-        const y = 1 - (i / (NUM_PTS - 1)) * 2;
-        const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const theta = GOLDEN * i;
-        SPHERE_POINTS.push({
-          x: Math.cos(theta) * rad,
-          y,
-          z: Math.sin(theta) * rad,
-          theta,
-          phi: Math.acos(y),
-          seed: Math.random() * Math.PI * 2
-        });
-      }
-
-      // Ambient floating sparks around the orb
-      const ambientMotes = Array.from({ length: 34 }, () => ({
-        ang: Math.random() * Math.PI * 2,
-        dist: 1.15 + Math.random() * 0.65,
-        speed: (0.18 + Math.random() * 0.35) * (Math.random() < 0.5 ? 1 : -1),
-        yOff: (Math.random() - 0.5) * 0.9,
-        size: 1.3 + Math.random() * 1.9
-      }));
-
       const orb = {
-        x: cw * 0.5,
-        y: ch * 0.5,
-        vx: 0,
-        vy: 0,
-        radius: 100,
-        quat: [0, 0, 0, 1],
-        spinVelX: 0,    // pitch velocity (rad/s)
-        spinVelY: 0.28, // gentle living idle spin (rad/s)
-        emotion: 'CALM',
-        excitement: 0,  // 0 (calm) -> 1 (excited/affectionate)
-        wasClose: false,
-        returnTimer: 0,
+        radius: 105,
+        quat: qFromAxisAngle(0.3, 1, 0.1, 0.4),
+        innerQuat: [0, 0, 0, 1],
+        spinVelX: 0,
+        spinVelY: 0.22,
         braked: false,
         brakeFlash: 0,
-        palmHoldSec: 0,
-        lastChargeTick: 0,
-        tendrilTarget: null,
-        burstRings: []
+        postBrakeUntil: 0,
+        lastInteractAt: 0,
+        // Ray state (smoothed target & fade)
+        rayAlpha: 0,
+        rayX: cw * 0.5,
+        rayY: ch * 0.5,
+        rayStrength: 0,
+        rayDirX: 0,
+        rayDirY: 0,
+        rayMotes: Array.from({ length: 12 }, (_, i) => ({
+          t: i / 12,
+          speed: 0.45 + Math.random() * 0.55,
+          offset: (Math.random() - 0.5) * 14
+        }))
       };
 
-      const PALM_HOLD_REQUIRED = 3.0;
-      let menuOpen = false;
-      let menuOpenedAt = 0;
-      let activeAppIdx = 0;
-      let lastSwipeAt = 0;
-      let swipeTrail = [];
-
-      // ---------- TRACKING STATE ----------
+      // ---------- HAND TRACKING (EDGE-SAFE v6 ENGINE) ----------
       const PINCH_ENTER_RATIO = 0.34;
       const PINCH_EXIT_RATIO = 0.48;
-      const PINCH_ENTER_DEBOUNCE_MS = 55;
+      const PINCH_ENTER_DEBOUNCE_MS = 50;
       const PINCH_GRACE_MS = 140;
-      const EDGE_PINCH_RELEASE_MS = 75;
-      const FINGER_EDGE_STABLE_MS = 75;
-      const HAND_WARMUP_MS = 85;
+      const EDGE_PINCH_RELEASE_MS = 70;
+      const FINGER_EDGE_STABLE_MS = 70;
+      const HAND_WARMUP_MS = 80;
       const MIN_HAND_SCORE = 0.65;
       const MIN_SCALE_VIDEO_PX = 22;
 
@@ -1111,25 +722,16 @@
       let liveHandCount = 0;
       let lastHandFrameTime = 0;
 
-      // Touch fallback state for Orb
-      let touchOrb = {
-        active: false,
-        pointerId: null,
-        startX: 0, startY: 0,
-        x: 0, y: 0,
-        prevX: 0, prevY: 0,
-        movedDist: 0,
-        pinchBrakeCount: 0
-      };
-      const activeTouchIds = new Set();
+      // Touch fallback
+      const activeTouches = new Map();
 
       let stream = null;
       let handsDetector = null;
       let cameraReady = false;
       let isSendingFrame = false;
 
-      function smoothCoord(prev, next, motionDist, slowAlpha = 0.28, fastAlpha = 0.80) {
-        const t = Math.min(1, motionDist / 28);
+      function smoothCoord(prev, next, motionDist, slowAlpha = 0.30, fastAlpha = 0.84) {
+        const t = Math.min(1, motionDist / 26);
         const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
         return prev + (next - prev) * alpha;
       }
@@ -1188,16 +790,23 @@
         handActors.clear();
       }
 
+      function applyTrackerComplexity() {
+        if (!handsDetector) return;
+        handsDetector.setOptions({
+          maxNumHands: 2,
+          modelComplexity: settings.batterySaver ? 0 : 1,
+          minDetectionConfidence: 0.68,
+          minTrackingConfidence: 0.62
+        });
+      }
+
       async function startCamera() {
         stopCamera();
         hideCamBanner();
 
         if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           setStatus('err', 'Camera Blocked');
-          showCamBanner(
-            'HTTPS Required for Camera',
-            'Open HoloHub via your GitHub Pages HTTPS link or switch to Touch Mode.'
-          );
+          showCamBanner('HTTPS Required for Camera', 'Open via GitHub Pages HTTPS or switch to Touch Mode.');
           return;
         }
 
@@ -1218,7 +827,7 @@
           if (!handsDetector) {
             if (typeof Hands === 'undefined') {
               setStatus('err', 'Tracker Offline');
-              showCamBanner('Hand AI Offline', 'MediaPipe Hands requires an internet connection. Use Touch Mode meanwhile.');
+              showCamBanner('Hand AI Offline', 'MediaPipe Hands requires an internet connection. Switch to Touch Mode.');
               return;
             }
             setStatus('warn', 'Loading Hand AI...');
@@ -1238,38 +847,6 @@
           }
           showCamBanner(`Camera Error (${name})`, msg);
         }
-      }
-
-      function applyTrackerComplexity() {
-        if (!handsDetector) return;
-        handsDetector.setOptions({
-          maxNumHands: 2,
-          modelComplexity: settings.batterySaver ? 0 : 1,
-          minDetectionConfidence: 0.68,
-          minTrackingConfidence: 0.62
-        });
-      }
-
-      function detectOpenPalm(lm, tr, thumbVisible, indexVisible, pinchRatio) {
-        if (!thumbVisible || !indexVisible) return false;
-        if (pinchRatio < 0.48) return false;
-
-        const wrist = lm[0];
-        const fingers = [
-          [8, 6, 5],   // index
-          [12, 10, 9], // middle
-          [16, 14, 13],// ring
-          [20, 18, 17] // pinky
-        ];
-        let extended = 0;
-        for (const [tip, pip, mcp] of fingers) {
-          const dTip = Math.hypot((lm[tip].x - wrist.x) * tr.vw, (lm[tip].y - wrist.y) * tr.vh);
-          const dPip = Math.hypot((lm[pip].x - wrist.x) * tr.vw, (lm[pip].y - wrist.y) * tr.vh);
-          const dMcpTip = Math.hypot((lm[tip].x - lm[mcp].x) * tr.vw, (lm[tip].y - lm[mcp].y) * tr.vh);
-          const dMcpPip = Math.hypot((lm[pip].x - lm[mcp].x) * tr.vw, (lm[pip].y - lm[mcp].y) * tr.vh);
-          if (dTip > dPip * 1.08 && dMcpTip > dMcpPip * 1.14) extended++;
-        }
-        return extended >= 3;
       }
 
       function onHandResults(results) {
@@ -1297,7 +874,6 @@
           }
           if (visCount < 2) continue;
 
-          // Edge-safe hand scale
           const indexBonePx =
             Math.hypot((lm[5].x - lm[6].x) * tr.vw, (lm[5].y - lm[6].y) * tr.vh) +
             Math.hypot((lm[6].x - lm[7].x) * tr.vw, (lm[6].y - lm[7].y) * tr.vh);
@@ -1312,7 +888,6 @@
           }
           if (palmPx < MIN_SCALE_VIDEO_PX) continue;
 
-          // Palm center = average of wrist & knuckles if visible, else visible centroid
           let palmX, palmY;
           if (lmVisible[0] && lmVisible[5] && lmVisible[9] && lmVisible[17]) {
             palmX = (mapped[0].x + mapped[5].x + mapped[9].x + mapped[17].x) * 0.25;
@@ -1333,15 +908,18 @@
           const pinchScreenPx = Math.hypot(thumb.x - index.x, thumb.y - index.y);
           const palmScreenPx = palmPx * tr.scale;
           const ratio = (thumbVisible && indexVisible) ? (pinchPx / Math.max(12, palmPx)) : 2.0;
-          const isOpenPalm = detectOpenPalm(lm, tr, thumbVisible, indexVisible, ratio);
+
+          // Preferred ray target: index tip if visible, else visible palm centroid
+          const targetX = indexVisible ? index.x : palmX;
+          const targetY = indexVisible ? index.y : palmY;
 
           detections.push({
             thumb, index, thumbVisible, indexVisible,
             pinchX: (thumb.x + index.x) * 0.5,
             pinchY: (thumb.y + index.y) * 0.5,
             palmX, palmY,
+            targetX, targetY,
             ratio, pinchScreenPx, palmScreenPx,
-            isOpenPalm,
             landmarks: mapped,
             lmVisible
           });
@@ -1394,10 +972,10 @@
               pinchX: det.pinchX, pinchY: det.pinchY,
               palmX: det.palmX, palmY: det.palmY,
               prevPalmX: det.palmX, prevPalmY: det.palmY,
-              palmDx: 0, palmDy: 0,
-              palmSpeed: 0,
+              targetX: det.targetX, targetY: det.targetY,
+              moveDx: 0, moveDy: 0,
+              moveDt: 0.033,
               pinchRatio: det.ratio,
-              isOpenPalm: det.isOpenPalm,
               rawPinch: false,
               pinchStartAt: 0,
               isPinching: false,
@@ -1408,8 +986,6 @@
               lastSeen: now,
               seenInLatestFrame: true,
               unprocessedMove: false,
-              swipeAccumX: 0,
-              swipeStartAt: now,
               landmarks: det.landmarks,
               lmVisible: det.lmVisible
             };
@@ -1428,22 +1004,25 @@
           actor.prevPalmX = actor.palmX;
           actor.prevPalmY = actor.palmY;
 
-          actor.palmX = smoothCoord(actor.palmX, det.palmX, rawPalmJump, 0.30, 0.82);
-          actor.palmY = smoothCoord(actor.palmY, det.palmY, rawPalmJump, 0.30, 0.82);
+          actor.palmX = smoothCoord(actor.palmX, det.palmX, rawPalmJump, 0.32, 0.85);
+          actor.palmY = smoothCoord(actor.palmY, det.palmY, rawPalmJump, 0.32, 0.85);
 
           if (indexJustAppeared) {
             actor.x = det.index.x; actor.y = det.index.y;
           } else if (det.indexVisible) {
-            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.28, 0.82);
-            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.28, 0.82);
+            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.30, 0.85);
+            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.30, 0.85);
           }
 
           if (thumbJustAppeared) {
             actor.thumbX = det.thumb.x; actor.thumbY = det.thumb.y;
           } else if (det.thumbVisible) {
-            actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.28, 0.82);
-            actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.28, 0.82);
+            actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.30, 0.85);
+            actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.30, 0.85);
           }
+
+          actor.targetX = det.indexVisible ? actor.x : actor.palmX;
+          actor.targetY = det.indexVisible ? actor.y : actor.palmY;
 
           if (det.thumbVisible && det.indexVisible) {
             actor.pinchX = (actor.x + actor.thumbX) * 0.5;
@@ -1451,21 +1030,20 @@
           }
 
           const teleported = rawPalmJump > maxJump;
-          actor.palmDx = teleported ? 0 : (actor.palmX - actor.prevPalmX);
-          actor.palmDy = teleported ? 0 : (actor.palmY - actor.prevPalmY);
-          actor.palmSpeed = Math.hypot(actor.palmDx, actor.palmDy) / frameDt;
+          actor.moveDx = teleported ? 0 : (actor.palmX - actor.prevPalmX);
+          actor.moveDy = teleported ? 0 : (actor.palmY - actor.prevPalmY);
+          actor.moveDt = frameDt;
           actor.unprocessedMove = !teleported;
 
           actor.thumbVisible = det.thumbVisible;
           actor.indexVisible = det.indexVisible;
-          actor.isOpenPalm = det.isOpenPalm;
           actor.landmarks = det.landmarks;
           actor.lmVisible = det.lmVisible;
           actor.framesSeen += 1;
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
 
-          // Pinch state with edge-safety & debounce
+          // Edge-safe pinch detection
           const bothVis = det.thumbVisible && det.indexVisible;
           const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
 
@@ -1514,427 +1092,227 @@
         }
       }
 
-      // ---------- MENU CAROUSEL ----------
-      function buildCarousel() {
-        carouselTrack.innerHTML = '';
-        carouselDots.innerHTML = '';
-
-        APPS.forEach((app, idx) => {
-          const card = document.createElement('div');
-          card.className = 'app-card';
-          card.style.setProperty('--card-color', app.color);
-          card.innerHTML = `
-            <div class="icon-orb-frame">${app.icon}</div>
-            <div class="app-badge ${app.ready ? '' : 'soon'}">${app.ready ? 'READY' : 'COMING SOON'}</div>
-            <div class="app-title">${app.title}</div>
-            <div class="app-desc">${app.desc}</div>
-          `;
-          card.addEventListener('click', () => {
-            if (idx === activeAppIdx) launchSelectedApp();
-            else setCarouselIndex(idx);
-          });
-          carouselTrack.appendChild(card);
-
-          const dot = document.createElement('div');
-          dot.className = 'c-dot';
-          carouselDots.appendChild(dot);
-        });
-        updateCarouselUI();
-      }
-
-      function setCarouselIndex(idx, playAudio = true) {
-        const prev = activeAppIdx;
-        activeAppIdx = (idx + APPS.length) % APPS.length;
-        updateCarouselUI();
-        if (playAudio && prev !== activeAppIdx) {
-          playSwipeSfx(idx > prev ? 1 : -1);
-          vibrate(12);
-        }
-      }
-
-      function updateCarouselUI() {
-        const cards = carouselTrack.querySelectorAll('.app-card');
-        const dots = carouselDots.querySelectorAll('.c-dot');
-        const n = APPS.length;
-
-        cards.forEach((card, i) => {
-          card.classList.remove('pos-center', 'pos-left', 'pos-right', 'pos-hidden');
-          const diff = (i - activeAppIdx + n) % n;
-          if (diff === 0) card.classList.add('pos-center');
-          else if (diff === 1) card.classList.add('pos-right');
-          else if (diff === n - 1) card.classList.add('pos-left');
-          else card.classList.add('pos-hidden');
-        });
-
-        dots.forEach((d, i) => d.classList.toggle('active', i === activeAppIdx));
-
-        const app = APPS[activeAppIdx];
-        launchBtn.textContent = app.action === 'settings'
-          ? 'Open Settings'
-          : app.ready ? `Launch ${app.title}` : `${app.title} (Soon)`;
-      }
-
-      function openMenu() {
-        if (menuOpen) return;
-        menuOpen = true;
-        menuOpenedAt = performance.now();
-        document.body.classList.add('menu-open');
-        orb.palmHoldSec = 0;
-        orb.burstRings.push({ r: orb.radius * 0.6, maxR: Math.max(cw, ch) * 0.65, alpha: 0.9 });
-        playMenuOpenSfx();
-        vibrate([20, 30, 40]);
-        updateHintText();
-      }
-
-      function closeMenu() {
-        if (!menuOpen) return;
-        menuOpen = false;
-        document.body.classList.remove('menu-open');
-        orb.palmHoldSec = 0;
-        playTone(440, 260, 0.16, 0.12, 'sine');
-        vibrate(12);
-        updateHintText();
-      }
-
-      function launchSelectedApp() {
-        const app = APPS[activeAppIdx];
-        ensureAudio();
-        if (app.action === 'settings') {
-          closeMenu();
-          openDrawer();
-          return;
-        }
-        if (app.ready && app.href) {
-          saveSettings();
-          stopCamera();
-          vibrate([15, 25, 20]);
-          window.location.href = app.href;
-        } else {
-          playTone(300, 240, 0.15, 0.12, 'triangle');
-          vibrate(16);
-          showToast(`${app.title} isn't built yet — ready whenever you are!`);
-        }
-      }
-
-      prevAppBtn.addEventListener('click', () => setCarouselIndex(activeAppIdx - 1));
-      nextAppBtn.addEventListener('click', () => setCarouselIndex(activeAppIdx + 1));
-      launchBtn.addEventListener('click', launchSelectedApp);
-      closeMenuBtn.addEventListener('click', closeMenu);
-
-      // Touch swipe support inside Menu Overlay
-      let menuSwipeStartX = null;
-      let menuSwipeStartY = null;
-      menuOverlay.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 1) {
-          menuSwipeStartX = e.touches[0].clientX;
-          menuSwipeStartY = e.touches[0].clientY;
-        }
-      }, { passive: true });
-
-      menuOverlay.addEventListener('touchend', (e) => {
-        if (menuSwipeStartX === null) return;
-        const endX = e.changedTouches[0].clientX;
-        const endY = e.changedTouches[0].clientY;
-        const dx = endX - menuSwipeStartX;
-        const dy = endY - menuSwipeStartY;
-        menuSwipeStartX = null;
-        menuSwipeStartY = null;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
-          setCarouselIndex(activeAppIdx + (dx < 0 ? 1 : -1));
-        } else if (dy > 95 && Math.abs(dy) > Math.abs(dx)) {
-          closeMenu();
-        }
-      }, { passive: true });
-
-      // ---------- TOUCH INTERACTION ON ORB ----------
+      // ---------- TOUCH INPUT ----------
       canvas.addEventListener('pointerdown', (e) => {
-        if (document.body.classList.contains('drawer-open') || menuOpen) return;
+        if (document.body.classList.contains('drawer-open')) return;
         ensureAudio();
         canvas.setPointerCapture(e.pointerId);
-        activeTouchIds.add(e.pointerId);
-
-        if (activeTouchIds.size >= 2) {
-          // Two-finger pinch/tap brakes the orb immediately
-          orb.braked = true;
+        activeTouches.set(e.pointerId, {
+          x: e.clientX, y: e.clientY,
+          dx: 0, dy: 0,
+          dt: 0.016,
+          lastAt: performance.now(),
+          moved: false
+        });
+        if (activeTouches.size >= 2) {
           orb.brakeFlash = 1;
-          orb.spinVelX *= 0.1;
-          orb.spinVelY *= 0.1;
-          playBrakeSfx();
+          orb.spinVelX = 0;
+          orb.spinVelY = 0;
+          playTone(190, 88, 0.14, 0.2, 'triangle');
           vibrate(14);
-          return;
         }
-
-        touchOrb.active = true;
-        touchOrb.pointerId = e.pointerId;
-        touchOrb.startX = e.clientX;
-        touchOrb.startY = e.clientY;
-        touchOrb.x = e.clientX;
-        touchOrb.y = e.clientY;
-        touchOrb.prevX = e.clientX;
-        touchOrb.prevY = e.clientY;
-        touchOrb.movedDist = 0;
       });
 
       canvas.addEventListener('pointermove', (e) => {
-        if (!touchOrb.active || e.pointerId !== touchOrb.pointerId || menuOpen) return;
-        const dx = e.clientX - touchOrb.x;
-        const dy = e.clientY - touchOrb.y;
-        touchOrb.prevX = touchOrb.x;
-        touchOrb.prevY = touchOrb.y;
-        touchOrb.x = e.clientX;
-        touchOrb.y = e.clientY;
-        touchOrb.movedDist += Math.hypot(dx, dy);
-
-        if (activeTouchIds.size === 1) {
-          orb.spinVelY += dx * 0.014;
-          orb.spinVelX -= dy * 0.014;
-        }
+        const t = activeTouches.get(e.pointerId);
+        if (!t) return;
+        const now = performance.now();
+        t.dx += e.clientX - t.x;
+        t.dy += e.clientY - t.y;
+        t.x = e.clientX;
+        t.y = e.clientY;
+        t.dt = Math.max(0.008, Math.min(0.08, (now - t.lastAt) / 1000));
+        t.lastAt = now;
+        t.moved = true;
       });
 
-      function endTouchOrb(e) {
-        activeTouchIds.delete(e.pointerId);
-        if (e.pointerId === touchOrb.pointerId) {
-          touchOrb.active = false;
-          touchOrb.pointerId = null;
+      function endTouch(e) {
+        if (activeTouches.size >= 2) {
+          orb.postBrakeUntil = performance.now() + 220;
         }
-        if (activeTouchIds.size < 2) orb.braked = false;
+        activeTouches.delete(e.pointerId);
       }
+      canvas.addEventListener('pointerup', endTouch);
+      canvas.addEventListener('pointercancel', endTouch);
 
-      canvas.addEventListener('pointerup', endTouchOrb);
-      canvas.addEventListener('pointercancel', endTouchOrb);
-
-      // ---------- INTERACTION & LIVING ORB PHYSICS ----------
-      function updateLogic(dt, now) {
+      // ---------- INTERACTION & PHYSICS ----------
+      function updatePhysics(dt, now) {
         const cx = cw * 0.5;
         const cy = ch * 0.5;
-        orb.radius = Math.max(76, Math.min(cw, ch) * 0.25);
+        orb.radius = Math.max(82, Math.min(cw, ch) * 0.26);
 
         if (settings.mode === 'hand' && now - lastHandFrameTime > 450) {
           liveHandCount = 0;
         }
 
         const hands = settings.mode === 'hand' ? Array.from(handActors.values()) : [];
+        const sensGain = 0.0075 + settings.spinSensitivity * 0.0022;
 
-        // === MENU MODE: HAND SWIPE LEFT/RIGHT & PINCH TO LAUNCH ===
-        if (menuOpen) {
-          const canAct = now - menuOpenedAt > 650;
-          for (const actor of hands) {
-            if (canAct && actor.unprocessedMove && !actor.isPinching) {
-              // Track horizontal swipe (works with whole hand OR index finger)
-              const moveX = actor.palmDx;
-              if (now - actor.swipeStartAt > 260) {
-                actor.swipeAccumX = 0;
-                actor.swipeStartAt = now;
-              }
-              actor.swipeAccumX += moveX;
-
-              if (Math.abs(actor.palmDx) > 9) {
-                swipeTrail.push({ x: actor.palmX, y: actor.palmY, life: 0.28 });
-              }
-
-              if (now - lastSwipeAt > 440 && Math.abs(actor.swipeAccumX) > 68 && actor.palmSpeed > 260) {
-                // Hand swipes left -> next item; hand swipes right -> previous item
-                const dir = actor.swipeAccumX < 0 ? 1 : -1;
-                setCarouselIndex(activeAppIdx + dir);
-                lastSwipeAt = now;
-                actor.swipeAccumX = 0;
-              }
-            }
-            actor.unprocessedMove = false;
-
-            // Fresh pinch near center icon launches it
-            if (canAct && actor.isPinching && !actor.wasPinching) {
-              const dCenter = Math.hypot(actor.pinchX - cx, actor.pinchY - cy);
-              if (dCenter < Math.min(cw, ch) * 0.34) {
-                launchSelectedApp();
-              }
-            }
-            actor.wasPinching = actor.isPinching;
-          }
-
-          // Keep orb gently idling behind menu
-          orb.x += (cx - orb.x) * Math.min(1, dt * 4);
-          orb.y += (cy - orb.y) * Math.min(1, dt * 4);
-          const qIdle = qFromAxisAngle(0, 1, 0, 0.25 * dt);
-          orb.quat = qNorm(qMul(qIdle, orb.quat));
-          return;
-        }
-
-        // === ORB MODE: EMOTIONAL ATTRACTION, SPIN, PINCH BRAKE & 3s OPEN PALM ===
-        const curiousDist = Math.min(cw, ch) * 0.52;
-        const engageDist = orb.radius * 1.95;
-        const holdCenterDist = orb.radius * 1.38;
-
-        let closestHand = null;
-        let closestDist = Infinity;
-        let anyPinchBrake = activeTouchIds.size >= 2;
-        let palmHoldingCenter = false;
-
+        // 1. Check pinch-brake across hands & 2-finger touch
+        let anyBrake = activeTouches.size >= 2;
         for (const actor of hands) {
-          const d = Math.hypot(actor.palmX - orb.x, actor.palmY - orb.y);
-          if (d < closestDist) {
-            closestDist = d;
-            closestHand = actor;
-          }
-
-          // Pinch anywhere stops the orb immediately
           if (actor.isPinching) {
-            anyPinchBrake = true;
+            anyBrake = true;
             if (!actor.wasPinching) {
               orb.brakeFlash = 1;
-              playBrakeSfx();
+              playTone(190, 88, 0.14, 0.2, 'triangle');
               vibrate(14);
             }
+          } else if (actor.wasPinching) {
+            // Short release buffer so opening your fingers doesn't accidentally spin the orb
+            orb.postBrakeUntil = now + 220;
           }
           actor.wasPinching = actor.isPinching;
+        }
+        orb.braked = anyBrake;
 
-          // Whole-hand spin when moving near the orb (not pinched, not holding steady for menu)
-          if (actor.unprocessedMove && !actor.isPinching && d < engageDist) {
-            const speed = actor.palmSpeed;
-            if (speed > 75 && orb.palmHoldSec < 0.7) {
-              orb.spinVelY += actor.palmDx * 0.0115;
-              orb.spinVelX -= actor.palmDy * 0.0115;
+        // 2. Find closest hand/finger for the subtle living ray
+        let rayCandidate = null;
+        let closestDist = Infinity;
+
+        for (const actor of hands) {
+          const d = Math.hypot(actor.targetX - cx, actor.targetY - cy);
+          if (d < closestDist) {
+            closestDist = d;
+            rayCandidate = { x: actor.targetX, y: actor.targetY, dist: d };
+          }
+        }
+        if (!rayCandidate && activeTouches.size === 1) {
+          const t = activeTouches.values().next().value;
+          const d = Math.hypot(t.x - cx, t.y - cy);
+          rayCandidate = { x: t.x, y: t.y, dist: d };
+        }
+
+        if (rayCandidate) {
+          orb.lastInteractAt = now;
+          const dx = rayCandidate.x - cx;
+          const dy = rayCandidate.y - cy;
+          const d = Math.hypot(dx, dy) || 1;
+          orb.rayX += (rayCandidate.x - orb.rayX) * Math.min(1, dt * 16);
+          orb.rayY += (rayCandidate.y - orb.rayY) * Math.min(1, dt * 16);
+          orb.rayDirX = dx / d;
+          orb.rayDirY = dy / d;
+
+          // Ray appears cleanly whenever finger is outside core; stronger when closer
+          const maxRayRange = Math.max(cw, ch) * 0.72;
+          const prox = 1 - Math.min(1, Math.max(0, (d - orb.radius) / maxRayRange));
+          const targetAlpha = d > orb.radius * 0.72 ? (0.35 + prox * 0.65) : 0.18;
+          orb.rayAlpha += (targetAlpha - orb.rayAlpha) * Math.min(1, dt * 10);
+          orb.rayStrength += (prox - orb.rayStrength) * Math.min(1, dt * 8);
+        } else {
+          orb.rayAlpha += (0 - orb.rayAlpha) * Math.min(1, dt * 5.5);
+          orb.rayStrength += (0 - orb.rayStrength) * Math.min(1, dt * 5);
+        }
+
+        // 3. Direct 1:1 Pan & Spin Control
+        let activelySpinning = false;
+        const canSpin = !anyBrake && now > orb.postBrakeUntil;
+
+        if (canSpin) {
+          // Hand control: smooth direct rotation + momentum
+          for (const actor of hands) {
+            if (!actor.unprocessedMove) continue;
+            actor.unprocessedMove = false;
+            if (actor.isPinching || actor.rawPinch) continue;
+
+            const stepDist = Math.hypot(actor.moveDx, actor.moveDy);
+            if (stepDist > 1.8) {
+              activelySpinning = true;
+              orb.lastInteractAt = now;
+
+              // Exact screen-aligned 3D trackball step:
+              // move right (+dx) -> rotate +Y; move down (+dy) -> rotate -X
+              const angY = actor.moveDx * sensGain;
+              const angX = -actor.moveDy * sensGain;
+
+              const qY = qFromAxisAngle(0, 1, 0, angY);
+              const qX = qFromAxisAngle(1, 0, 0, angX);
+              orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
+
+              // Blend into smooth flywheel velocity for inertia after flicking
+              const instVelX = angX / actor.moveDt;
+              const instVelY = angY / actor.moveDt;
+              orb.spinVelX = orb.spinVelX * 0.45 + instVelX * 0.55;
+              orb.spinVelY = orb.spinVelY * 0.45 + instVelY * 0.55;
             }
           }
-          actor.unprocessedMove = false;
 
-          // Open palm held steady near center of orb -> 3-second menu trigger
-          const dHome = Math.hypot(actor.palmX - orb.x, actor.palmY - orb.y);
-          if (actor.isOpenPalm && !actor.isPinching && dHome < holdCenterDist && actor.palmSpeed < 145) {
-            palmHoldingCenter = true;
-          }
-        }
-
-        // Touch fallback for 3s center hold
-        if (touchOrb.active && activeTouchIds.size === 1) {
-          const dTouch = Math.hypot(touchOrb.x - orb.x, touchOrb.y - orb.y);
-          if (dTouch < orb.radius * 1.05 && touchOrb.movedDist < 22) {
-            palmHoldingCenter = true;
-          }
-        }
-
-        // Target position & Emotional state machine
-        let targetX = cx;
-        let targetY = cy;
-        orb.tendrilTarget = null;
-        orb.braked = anyPinchBrake;
-
-        if (palmHoldingCenter && !anyPinchBrake) {
-          // Hold orb centered while charging 3-second menu summon
-          orb.palmHoldSec += dt;
-          orb.emotion = 'AWAKENING';
-          orb.excitement += (1 - orb.excitement) * Math.min(1, dt * 5);
-
-          // Gentle rhythmic pulse ticks at 1s and 2s
-          const secTick = Math.floor(orb.palmHoldSec);
-          if (secTick > orb.lastChargeTick && secTick < 3) {
-            orb.lastChargeTick = secTick;
-            playTone(320 + secTick * 110, 360 + secTick * 120, 0.12, 0.09, 'sine');
-            vibrate(10);
-          }
-
-          if (orb.palmHoldSec >= PALM_HOLD_REQUIRED) {
-            orb.lastChargeTick = 0;
-            openMenu();
-            return;
+          // Touch 1-finger control
+          if (activeTouches.size === 1) {
+            const t = activeTouches.values().next().value;
+            if (t.moved && Math.hypot(t.dx, t.dy) > 0.5) {
+              activelySpinning = true;
+              orb.lastInteractAt = now;
+              const angY = t.dx * sensGain * 0.9;
+              const angX = -t.dy * sensGain * 0.9;
+              const qY = qFromAxisAngle(0, 1, 0, angY);
+              const qX = qFromAxisAngle(1, 0, 0, angX);
+              orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
+              orb.spinVelX = orb.spinVelX * 0.4 + (angX / t.dt) * 0.6;
+              orb.spinVelY = orb.spinVelY * 0.4 + (angY / t.dt) * 0.6;
+              t.dx = 0; t.dy = 0; t.moved = false;
+            }
           }
         } else {
-          orb.palmHoldSec = Math.max(0, orb.palmHoldSec - dt * 2.1);
-          if (orb.palmHoldSec < 0.1) orb.lastChargeTick = 0;
-
-          if (anyPinchBrake) {
-            orb.emotion = 'BRAKED';
-            orb.excitement += (0.45 - orb.excitement) * Math.min(1, dt * 6);
-          } else if (closestHand && closestDist < curiousDist) {
-            // Orb feels alive and drawn toward your hand
-            const closeness = 1 - Math.min(1, closestDist / curiousDist);
-            const maxPull = Math.min(cw, ch) * 0.17;
-            const dx = closestHand.palmX - cx;
-            const dy = closestHand.palmY - cy;
-            const dFromCenter = Math.hypot(dx, dy) || 1;
-            const pull = Math.min(maxPull, dFromCenter * (0.28 + closeness * 0.36));
-
-            targetX = cx + (dx / dFromCenter) * pull;
-            targetY = cy + (dy / dFromCenter) * pull;
-            orb.tendrilTarget = { x: closestHand.palmX, y: closestHand.palmY, strength: closeness };
-
-            if (!orb.wasClose && closeness > 0.35) {
-              playCuriousSfx();
-            }
-            orb.wasClose = true;
-            orb.returnTimer = 0;
-            orb.emotion = closeness > 0.48 ? 'ENGAGED' : 'CURIOUS';
-            orb.excitement += (Math.min(1, 0.25 + closeness * 0.85) - orb.excitement) * Math.min(1, dt * 4.5);
-          } else if (touchOrb.active && activeTouchIds.size === 1) {
-            orb.emotion = 'ENGAGED';
-            orb.excitement += (0.8 - orb.excitement) * Math.min(1, dt * 5);
-          } else if (orb.wasClose) {
-            // Hand pulled away -> orb gently returns home to center with settling emotion
-            orb.returnTimer += dt;
-            orb.emotion = 'RETURNING';
-            orb.excitement += (0.15 - orb.excitement) * Math.min(1, dt * 2.5);
-            if (orb.returnTimer > 1.35 && Math.hypot(orb.x - cx, orb.y - cy) < 6) {
-              orb.wasClose = false;
-              orb.returnTimer = 0;
-            }
-          } else {
-            orb.emotion = 'CALM';
-            orb.excitement += (0 - orb.excitement) * Math.min(1, dt * 2.2);
-          }
+          // Consume moves while braked so they don't queue up
+          for (const actor of hands) actor.unprocessedMove = false;
+          for (const t of activeTouches.values()) { t.dx = 0; t.dy = 0; t.moved = false; }
         }
 
-        // Elastic spring motion toward target (always keeps orb cleanly inside screen)
-        const stiffness = orb.emotion === 'RETURNING' ? 14 : 26;
-        const damping = orb.emotion === 'RETURNING' ? 6.2 : 8.2;
-        const ax = (targetX - orb.x) * stiffness - orb.vx * damping;
-        const ay = (targetY - orb.y) * stiffness - orb.vy * damping;
-        orb.vx += ax * dt;
-        orb.vy += ay * dt;
-        orb.x += orb.vx * dt;
-        orb.y += orb.vy * dt;
-
-        // Rotational inertia & Pinch Brake
-        if (anyPinchBrake) {
-          const brakeDecay = Math.pow(0.0002, dt);
-          orb.spinVelX *= brakeDecay;
-          orb.spinVelY *= brakeDecay;
-          if (Math.abs(orb.spinVelX) < 0.01) orb.spinVelX = 0;
-          if (Math.abs(orb.spinVelY) < 0.01) orb.spinVelY = 0;
+        // 4. Rotational Inertia or Instant Pinch Brake
+        if (anyBrake) {
+          orb.spinVelX = 0;
+          orb.spinVelY = 0;
         } else {
-          // Clamp peak spin velocity
-          orb.spinVelX = Math.max(-7, Math.min(7, orb.spinVelX));
-          orb.spinVelY = Math.max(-7, Math.min(7, orb.spinVelY));
+          orb.spinVelX = Math.max(-9, Math.min(9, orb.spinVelX));
+          orb.spinVelY = Math.max(-9, Math.min(9, orb.spinVelY));
 
-          const rotDamp = Math.pow(0.24, dt);
-          orb.spinVelX *= rotDamp;
-          orb.spinVelY *= rotDamp;
+          // Apply coasting momentum when hand isn't pushing a fresh delta this frame
+          if (!activelySpinning) {
+            const spinMag = Math.hypot(orb.spinVelX, orb.spinVelY);
+            if (spinMag > 0.002) {
+              const qStep = qFromAxisAngle(orb.spinVelX, orb.spinVelY, 0, spinMag * dt);
+              orb.quat = qNorm(qMul(qStep, orb.quat));
+            }
+          }
 
-          // Subtle living ambient spin when calm or curious
-          const idleSpeed = orb.emotion === 'AWAKENING' ? 0.65 : (0.26 + orb.excitement * 0.25);
-          if (Math.abs(orb.spinVelY) < idleSpeed && !touchOrb.active) {
-            orb.spinVelY += (idleSpeed - orb.spinVelY) * Math.min(1, dt * 1.4);
+          // Smooth friction decay (feels weighty and responsive)
+          const damp = Math.pow(0.32, dt);
+          orb.spinVelX *= damp;
+          orb.spinVelY *= damp;
+
+          // Only resume gentle living idle drift after 2.2s with no hand present
+          const idleTime = (now - orb.lastInteractAt) / 1000;
+          if (!rayCandidate && idleTime > 2.2) {
+            orb.spinVelY += (0.20 - orb.spinVelY) * Math.min(1, dt * 1.2);
+            orb.spinVelX *= Math.pow(0.2, dt);
           }
         }
 
-        // Apply 3D incremental quaternion spin
-        const spinMag = Math.hypot(orb.spinVelX, orb.spinVelY);
-        if (spinMag > 0.001) {
-          const qStep = qFromAxisAngle(orb.spinVelX, orb.spinVelY, 0, spinMag * dt);
-          orb.quat = qNorm(qMul(qStep, orb.quat));
-        }
+        // Counter-rotating inner core gives lush 3D depth
+        const innerStep = qFromAxisAngle(0.25, -0.8, 0.35, (anyBrake ? 0.08 : 0.45 + Math.hypot(orb.spinVelX, orb.spinVelY) * 0.25) * dt);
+        orb.innerQuat = qNorm(qMul(innerStep, orb.innerQuat));
 
         orb.brakeFlash = Math.max(0, orb.brakeFlash - dt * 2.8);
-        moodPill.textContent = orb.emotion;
+
+        // Update top-right state pill
+        const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
+        if (anyBrake) statePill.textContent = 'LOCKED';
+        else if (activelySpinning || speedMag > 0.55) statePill.textContent = 'SPINNING';
+        else if (rayCandidate) statePill.textContent = 'LINKED';
+        else statePill.textContent = 'IDLE';
       }
 
       // ---------- RENDERING ----------
       function getTheme() { return THEMES[settings.theme] || THEMES.cyan; }
-
       function rgba(rgb, a) { return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`; }
 
       function drawBackground() {
         const th = getTheme();
-        ctx.fillStyle = '#030612';
+        const cx = cw * 0.5;
+        const cy = ch * 0.5;
+
+        ctx.fillStyle = '#030611';
         ctx.fillRect(0, 0, cw, ch);
 
         if (settings.mode === 'hand' && cameraReady && video.readyState >= 2) {
@@ -1944,316 +1322,305 @@
             ctx.translate(cw, 0);
             ctx.scale(-1, 1);
           }
-          ctx.globalAlpha = 0.44;
+          ctx.globalAlpha = 0.42;
           ctx.drawImage(video, tr.offsetX, tr.offsetY, tr.drawW, tr.drawH);
           ctx.restore();
 
-          const grad = ctx.createRadialGradient(orb.x, orb.y, 20, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
-          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.excitement * 0.10));
-          grad.addColorStop(0.55, 'rgba(4, 10, 26, 0.56)');
-          grad.addColorStop(1, 'rgba(2, 5, 14, 0.86)');
+          const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, Math.max(cw, ch) * 0.78);
+          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.rayAlpha * 0.08));
+          grad.addColorStop(0.55, 'rgba(3, 8, 22, 0.62)');
+          grad.addColorStop(1, 'rgba(2, 4, 12, 0.90)');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, cw, ch);
         } else {
-          const grad = ctx.createRadialGradient(orb.x, orb.y, 18, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
-          grad.addColorStop(0, rgba(th.pRgb, 0.22 + orb.excitement * 0.12));
-          grad.addColorStop(0.5, '#071128');
-          grad.addColorStop(1, '#02050f');
+          const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, Math.max(cw, ch) * 0.75);
+          grad.addColorStop(0, rgba(th.pRgb, 0.18));
+          grad.addColorStop(0.55, '#060f24');
+          grad.addColorStop(1, '#02040d');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, cw, ch);
         }
       }
 
-      function drawLivingOrb(dt, now) {
+      function drawLivingRay(dt, now) {
+        if (orb.rayAlpha < 0.02) return;
         const th = getTheme();
-        const t = now * 0.001;
-        const pulseRate = 2.0 + orb.excitement * 2.6 + (orb.palmHoldSec / PALM_HOLD_REQUIRED) * 4.5;
-        const breath = Math.sin(t * pulseRate) * (0.025 + orb.excitement * 0.022);
-        const rBase = orb.radius * (1 + breath) * (orb.braked ? 0.94 : 1);
+        const cx = cw * 0.5;
+        const cy = ch * 0.5;
+        const dx = orb.rayX - cx;
+        const dy = orb.rayY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < orb.radius * 0.85) return;
 
-        // 1. Soft atmospheric halo
-        const halo = ctx.createRadialGradient(orb.x, orb.y, rBase * 0.15, orb.x, orb.y, rBase * 1.9);
-        halo.addColorStop(0, rgba(th.pRgb, 0.34 + orb.excitement * 0.18));
-        halo.addColorStop(0.45, rgba(th.sRgb, 0.12 + orb.excitement * 0.08));
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const px = -uy;
+        const py = ux;
+
+        const sx = cx + ux * (orb.radius * 0.96);
+        const sy = cy + uy * (orb.radius * 0.96);
+        const ex = orb.rayX;
+        const ey = orb.rayY;
+        const rayLen = Math.hypot(ex - sx, ey - sy);
+        if (rayLen < 6) return;
+
+        const t = now * 0.001;
+        const a = orb.rayAlpha;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 1. Soft tapered holographic light ray from orb surface toward finger
+        const beamGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+        beamGrad.addColorStop(0, rgba(th.pRgb, 0.75 * a));
+        beamGrad.addColorStop(0.55, rgba(th.sRgb, 0.32 * a));
+        beamGrad.addColorStop(1, rgba(th.pRgb, 0.16 * a));
+
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y, rBase * 1.9, 0, Math.PI * 2);
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        // 2. Delicate living filament wave traveling along the ray
+        for (let f = 0; f < 2; f++) {
+          ctx.beginPath();
+          const steps = 18;
+          for (let i = 0; i <= steps; i++) {
+            const frac = i / steps;
+            const env = Math.sin(frac * Math.PI); // pinned at orb surface & fingertip
+            const amp = (4 + 8 * orb.rayStrength) * env * (f === 0 ? 1 : -0.65);
+            const wave = Math.sin(frac * 9 - t * (7.5 + f * 3.2) + f * 2.1) * amp;
+            const x = sx + (ex - sx) * frac + px * wave;
+            const y = sy + (ey - sy) * frac + py * wave;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = f === 0 ? rgba(th.pRgb, 0.85 * a) : rgba(th.sRgb, 0.55 * a);
+          ctx.lineWidth = f === 0 ? 1.7 : 1.1;
+          ctx.stroke();
+        }
+
+        // 3. Tiny energy motes drifting out from the orb along the ray
+        for (const m of orb.rayMotes) {
+          m.t = (m.t + m.speed * dt) % 1;
+          const env = Math.sin(m.t * Math.PI);
+          const mx = sx + (ex - sx) * m.t + px * m.offset * env;
+          const my = sy + (ey - sy) * m.t + py * m.offset * env;
+          ctx.beginPath();
+          ctx.arc(mx, my, 1.4 + env * 1.4, 0, Math.PI * 2);
+          ctx.fillStyle = rgba(th.pRgb, 0.8 * env * a);
+          ctx.fill();
+        }
+
+        // 4. Bright emission flare on the orb's surface where the ray leaves
+        const flare = ctx.createRadialGradient(sx, sy, 1, sx, sy, 22);
+        flare.addColorStop(0, `rgba(255,255,255,${0.9 * a})`);
+        flare.addColorStop(0.4, rgba(th.pRgb, 0.6 * a));
+        flare.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = flare;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 22, 0, Math.PI * 2);
         ctx.fill();
 
-        // 2. Curious / Engaged living tendrils reaching toward nearby hand
-        if (orb.tendrilTarget && !menuOpen) {
-          const { x: hx, y: hy, strength } = orb.tendrilTarget;
-          ctx.save();
-          for (let k = 0; k < 4; k++) {
-            const wave = Math.sin(t * 5.5 + k * 1.7) * (16 + k * 7) * strength;
-            const ang = Math.atan2(hy - orb.y, hx - orb.x);
-            const perpX = -Math.sin(ang);
-            const perpY = Math.cos(ang);
-            const sx = orb.x + Math.cos(ang + (k - 1.5) * 0.32) * (rBase * 0.78);
-            const sy = orb.y + Math.sin(ang + (k - 1.5) * 0.32) * (rBase * 0.78);
-            const ex = orb.x + (hx - orb.x) * (0.58 + strength * 0.28);
-            const ey = orb.y + (hy - orb.y) * (0.58 + strength * 0.28);
-            const mx = (sx + ex) * 0.5 + perpX * wave;
-            const my = (sy + ey) * 0.5 + perpY * wave;
+        ctx.restore();
+      }
 
-            ctx.strokeStyle = k % 2 === 0 ? rgba(th.pRgb, 0.22 + strength * 0.45) : rgba(th.sRgb, 0.2 + strength * 0.35);
-            ctx.lineWidth = 1.4 + strength * 1.2;
-            ctx.beginPath();
-            ctx.moveTo(sx, sy);
-            ctx.quadraticCurveTo(mx, my, ex, ey);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
+      function drawCenteredOrb(now) {
+        const th = getTheme();
+        const cx = cw * 0.5;
+        const cy = ch * 0.5;
+        const t = now * 0.001;
+        const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
+        const breath = Math.sin(t * 2.2) * 0.022;
+        const rBase = orb.radius * (1 + breath) * (orb.braked ? 0.96 : 1);
+        const fov = 520;
 
-        // 3. Orbiting gyroscopic rings (3D projected ellipses)
-        const ringsCfg = [
-          { tiltX: 1.15, tiltZ: t * 0.45, scale: 1.22, col: th.pRgb, alpha: 0.32 },
-          { tiltX: 0.85, tiltZ: -t * 0.62 + 1.2, scale: 1.34, col: th.sRgb, alpha: 0.24 }
-        ];
-        for (const rc of ringsCfg) {
-          ctx.save();
-          ctx.translate(orb.x, orb.y);
-          ctx.rotate(rc.tiltZ);
-          ctx.scale(1, Math.cos(rc.tiltX));
-          ctx.beginPath();
-          ctx.arc(0, 0, rBase * rc.scale, 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(rc.col, rc.alpha + orb.excitement * 0.22);
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([12, 10]);
-          ctx.stroke();
-          ctx.restore();
-        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
 
-        // 4. Inner luminous core
-        const coreGrad = ctx.createRadialGradient(orb.x, orb.y, 2, orb.x, orb.y, rBase * 0.52);
-        coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-        coreGrad.addColorStop(0.35, rgba(th.pRgb, 0.58 + orb.excitement * 0.25));
-        coreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        // 1. Deep glowing aura behind sphere
+        const aura = ctx.createRadialGradient(cx, cy, rBase * 0.1, cx, cy, rBase * 1.75);
+        aura.addColorStop(0, rgba(th.pRgb, 0.28));
+        aura.addColorStop(0.45, rgba(th.sRgb, 0.12));
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rBase * 1.75, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. Luminous plasma core
+        const coreR = rBase * (0.44 + Math.sin(t * 4.2) * 0.03);
+        const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR);
+        coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        coreGrad.addColorStop(0.28, rgba(th.pRgb, 0.72));
+        coreGrad.addColorStop(0.65, rgba(th.sRgb, 0.25));
+        coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = coreGrad;
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y, rBase * 0.52, 0, Math.PI * 2);
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 5. Project 3D Fibonacci sphere points & meridian latitude/longitude lines
-        const fov = 460;
-        const projected = [];
-        for (let i = 0; i < SPHERE_POINTS.length; i++) {
-          const p = SPHERE_POINTS[i];
-          const ripple = 1 + (0.045 + orb.excitement * 0.035) * Math.sin(p.theta * 3 + t * 2.6) * Math.cos(p.phi * 2 - t * 1.9);
-          const [rx, ry, rz] = qRotateVec(orb.quat, p.x * ripple, p.y * ripple, p.z * ripple);
-          const persp = fov / (fov - rz * rBase * 0.85);
-          projected.push({
-            sx: orb.x + rx * rBase * persp,
-            sy: orb.y + ry * rBase * persp,
-            z: rz,
-            persp,
-            idx: i
-          });
-        }
+        // 3. Inner counter-rotating geodesic energy core
+        const innerR = rBase * 0.56;
+        const innerProj = innerShell.verts.map(([vx, vy, vz]) => {
+          const [rx, ry, rz] = qRotateVec(orb.innerQuat, vx, vy, vz);
+          const p = fov / (fov - rz * innerR * 0.9);
+          return { x: cx + rx * innerR * p, y: cy + ry * innerR * p, z: rz };
+        });
 
-        // Draw 3D meridian arcs so spinning rotation is super clear and satisfying
-        ctx.save();
-        for (let m = 0; m < 4; m++) {
-          const lon = (m * Math.PI) / 4;
-          ctx.beginPath();
-          for (let s = 0; s <= 28; s++) {
-            const lat = (s / 28) * Math.PI * 2;
-            const px = Math.cos(lat) * Math.cos(lon);
-            const py = Math.sin(lat);
-            const pz = Math.cos(lat) * Math.sin(lon);
-            const [rx, ry, rz] = qRotateVec(orb.quat, px, py, pz);
-            const persp = fov / (fov - rz * rBase * 0.85);
-            const sx = orb.x + rx * rBase * persp;
-            const sy = orb.y + ry * rBase * persp;
-            if (s === 0) ctx.moveTo(sx, sy);
-            else ctx.lineTo(sx, sy);
-          }
+        ctx.lineWidth = 1.0;
+        for (const [a, b] of innerShell.edges) {
+          const pa = innerProj[a], pb = innerProj[b];
+          const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
           ctx.strokeStyle = orb.braked
-            ? 'rgba(245, 158, 11, 0.35)'
-            : rgba(m % 2 === 0 ? th.pRgb : th.sRgb, 0.22 + orb.excitement * 0.16);
-          ctx.lineWidth = 1.1;
+            ? `rgba(251, 191, 36, ${0.12 + depth * 0.35})`
+            : rgba(th.sRgb, 0.10 + depth * 0.42);
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
           ctx.stroke();
         }
-        ctx.restore();
 
-        // Depth-sort surface nodes and draw connecting neural filaments on front hemisphere
-        projected.sort((a, b) => a.z - b.z);
+        // 4. Outer 3D Geodesic Shell with subtle local surface pull toward ray
+        const pullActive = orb.rayAlpha > 0.05;
+        const outerProj = outerShell.verts.map(([vx, vy, vz]) => {
+          const [rx, ry, rz] = qRotateVec(orb.quat, vx, vy, vz);
+          // Organic breathing ripple
+          let radScale = 1 + 0.025 * Math.sin(vx * 4 + t * 2.4) * Math.cos(vy * 4 - t * 1.9);
+          let localGlow = 0;
 
-        ctx.save();
-        for (let i = 0; i < projected.length; i++) {
-          const pt = projected[i];
-          const depth = (pt.z + 1) * 0.5; // 0 (back) -> 1 (front)
-          const alpha = 0.14 + depth * 0.86;
-          const sz = (1.1 + depth * 2.5) * pt.persp;
-
-          // Subtle neighbor filament on front half
-          if (pt.z > 0.15 && i + 1 < projected.length) {
-            const nxt = projected[i + 1];
-            const d2 = Math.hypot(pt.sx - nxt.sx, pt.sy - nxt.sy);
-            if (d2 < rBase * 0.36) {
-              ctx.strokeStyle = rgba(th.pRgb, (1 - d2 / (rBase * 0.36)) * 0.35 * depth);
-              ctx.lineWidth = 0.9;
-              ctx.beginPath();
-              ctx.moveTo(pt.sx, pt.sy);
-              ctx.lineTo(nxt.sx, nxt.sy);
-              ctx.stroke();
+          // Local magnetic swell on the side facing the finger (sphere center stays fixed!)
+          if (pullActive) {
+            const dot = rx * orb.rayDirX + ry * orb.rayDirY + rz * 0.25;
+            if (dot > 0.45) {
+              const bump = Math.pow((dot - 0.45) / 0.55, 2);
+              radScale += bump * 0.095 * orb.rayAlpha;
+              localGlow = bump * orb.rayAlpha;
             }
           }
 
-          ctx.beginPath();
-          ctx.arc(pt.sx, pt.sy, sz, 0, Math.PI * 2);
+          const p = fov / (fov - rz * rBase * radScale * 0.9);
+          return {
+            x: cx + rx * rBase * radScale * p,
+            y: cy + ry * rBase * radScale * p,
+            z: rz,
+            p,
+            localGlow
+          };
+        });
+
+        // Draw geodesic lattice edges (depth-faded so 3D spin is crisp & unmistakable)
+        for (const [a, b] of outerShell.edges) {
+          const pa = outerProj[a], pb = outerProj[b];
+          const zAvg = (pa.z + pb.z) * 0.5;
+          const depth = (zAvg + 1) * 0.5; // 0 back -> 1 front
+          const boost = (pa.localGlow + pb.localGlow) * 0.5;
+
           if (orb.braked) {
-            ctx.fillStyle = `rgba(251, 191, 36, ${alpha})`;
+            ctx.strokeStyle = `rgba(251, 191, 36, ${0.06 + depth * 0.52})`;
           } else {
-            ctx.fillStyle = pt.idx % 3 === 0 ? rgba(th.sRgb, alpha) : rgba(th.pRgb, alpha);
+            const col = zAvg > 0 ? th.pRgb : th.sRgb;
+            ctx.strokeStyle = rgba(col, 0.05 + Math.pow(depth, 1.45) * 0.58 + boost * 0.35);
           }
-          ctx.fill();
-        }
-        ctx.restore();
-
-        // 6. Floating ambient energy motes
-        ctx.save();
-        for (const m of ambientMotes) {
-          m.ang += m.speed * (1 + orb.excitement * 1.4) * dt;
-          const mx = orb.x + Math.cos(m.ang) * rBase * m.dist;
-          const my = orb.y + Math.sin(m.ang) * rBase * m.dist * 0.55 + Math.sin(t * 2 + m.ang) * 14 * m.yOff;
+          ctx.lineWidth = 0.6 + depth * 1.05 + boost * 0.8;
           ctx.beginPath();
-          ctx.arc(mx, my, m.size, 0, Math.PI * 2);
-          ctx.fillStyle = rgba(th.pRgb, 0.35 + orb.excitement * 0.3);
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+
+        // Crisp glowing vertices on front hemisphere
+        for (const pt of outerProj) {
+          if (pt.z < -0.15) continue;
+          const depth = (pt.z + 0.15) / 1.15;
+          const sz = (0.9 + depth * 1.7 + pt.localGlow * 1.6) * pt.p;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, sz, 0, Math.PI * 2);
+          ctx.fillStyle = orb.braked
+            ? `rgba(254, 240, 138, ${0.25 + depth * 0.75})`
+            : pt.localGlow > 0.3
+              ? `rgba(255, 255, 255, ${0.45 + pt.localGlow * 0.55})`
+              : rgba(th.pRgb, 0.20 + depth * 0.78);
           ctx.fill();
         }
-        ctx.restore();
 
-        // 7. Pinch Brake visual lock ring
+        // 5. True 3D Gyroscopic Ring locked to orb quaternion
+        const ringR = rBase * 1.24;
+        const segments = 64;
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i++) {
+          const ang = (i / segments) * Math.PI * 2;
+          const [rx, ry, rz] = qRotateVec(orb.quat, Math.cos(ang), Math.sin(ang) * 0.18, Math.sin(ang) * 0.98);
+          const p = fov / (fov - rz * ringR * 0.85);
+          const x = cx + rx * ringR * p;
+          const y = cy + ry * ringR * p;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = orb.braked
+          ? 'rgba(251, 191, 36, 0.78)'
+          : rgba(th.pRgb, 0.28 + Math.min(0.45, speedMag * 0.12));
+        ctx.lineWidth = orb.braked ? 2.2 : 1.4;
+        ctx.setLineDash([16, 10]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 6. Outer glass rim highlight
+        ctx.beginPath();
+        ctx.arc(cx, cy, rBase * 1.03, 0, Math.PI * 2);
+        ctx.strokeStyle = orb.braked ? 'rgba(251, 191, 36, 0.55)' : rgba(th.pRgb, 0.22);
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        // 7. Pinch-Brake flash ring
         if (orb.braked || orb.brakeFlash > 0.02) {
-          const a = Math.max(orb.braked ? 0.85 : 0, orb.brakeFlash);
-          ctx.save();
+          const a = Math.max(orb.braked ? 0.82 : 0, orb.brakeFlash);
           ctx.beginPath();
-          ctx.arc(orb.x, orb.y, rBase * 1.12, 0, Math.PI * 2);
+          ctx.arc(cx, cy, rBase * (1.14 - a * 0.04), 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(251, 191, 36, ${a})`;
-          ctx.lineWidth = 3;
-          ctx.setLineDash([14, 8]);
+          ctx.lineWidth = 2.8;
+          ctx.setLineDash([12, 8]);
           ctx.stroke();
-          ctx.restore();
+          ctx.setLineDash([]);
         }
 
-        // 8. 3-Second Open-Palm Charge Ring around Orb
-        if (orb.palmHoldSec > 0.05 && !menuOpen) {
-          const prog = Math.min(1, orb.palmHoldSec / PALM_HOLD_REQUIRED);
-          const ringR = rBase * 1.28;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(orb.x, orb.y, ringR, 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(th.pRgb, 0.22);
-          ctx.lineWidth = 5;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(orb.x, orb.y, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
-          ctx.strokeStyle = th.primary;
-          ctx.shadowColor = th.primary;
-          ctx.shadowBlur = 16;
-          ctx.lineWidth = 5.5;
-          ctx.lineCap = 'round';
-          ctx.stroke();
-
-          // Countdown readout pill above orb
-          const rem = Math.max(0, PALM_HOLD_REQUIRED - orb.palmHoldSec).toFixed(1);
-          drawCanvasTag(ctx, orb.x, orb.y - ringR - 22, `OPENING MENU · ${rem}s`, th.primary);
-          ctx.restore();
-        }
-
-        // 9. Expanding burst rings
-        for (let i = orb.burstRings.length - 1; i >= 0; i--) {
-          const br = orb.burstRings[i];
-          br.r += (br.maxR - br.r) * Math.min(1, dt * 6);
-          br.alpha -= dt * 1.7;
-          if (br.alpha <= 0) { orb.burstRings.splice(i, 1); continue; }
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(orb.x, orb.y, br.r, 0, Math.PI * 2);
-          ctx.strokeStyle = rgba(th.pRgb, br.alpha);
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-          ctx.restore();
-        }
+        ctx.restore();
       }
 
-      function drawCanvasTag(c, x, y, text, accent) {
-        c.save();
-        c.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        const w = c.measureText(text).width + 18;
-        const h = 22;
-        const rx = Math.max(8, Math.min(cw - w - 8, x - w * 0.5));
-        const ry = Math.max(54, Math.min(ch - h - 8, y - h * 0.5));
-        c.fillStyle = 'rgba(4, 9, 22, 0.86)';
-        c.strokeStyle = accent;
-        c.lineWidth = 1.2;
-        c.beginPath();
-        c.roundRect(rx, ry, w, h, 99);
-        c.fill();
-        c.stroke();
-        c.fillStyle = '#f8fafc';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(text, rx + w * 0.5, ry + h * 0.5 + 0.5);
-        c.restore();
-      }
+      function drawFingerMarker(x, y, color, ringColor, letter) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 13, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(4, 9, 22, 0.55)';
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-      function drawFingerMarker(c, x, y, color, ringColor, letter) {
-        c.save();
-        c.beginPath();
-        c.arc(x, y, 13, 0, Math.PI * 2);
-        c.fillStyle = 'rgba(4, 9, 22, 0.55)';
-        c.fill();
-        c.strokeStyle = ringColor;
-        c.lineWidth = 2;
-        c.stroke();
-
-        c.beginPath();
-        c.arc(x, y, 7, 0, Math.PI * 2);
-        c.fillStyle = color;
-        c.shadowColor = color;
-        c.shadowBlur = 12;
-        c.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.fill();
 
         if (letter) {
-          c.shadowBlur = 0;
-          c.fillStyle = '#040712';
-          c.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.fillText(letter, x, y + 0.5);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#040712';
+          ctx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(letter, x, y + 0.5);
         }
-        c.restore();
+        ctx.restore();
       }
 
-      function drawHandOverlay(dt) {
-        hctx.clearRect(0, 0, cw, ch);
-        const th = getTheme();
-
-        // Swipe ribbon trail inside Menu
-        for (let i = swipeTrail.length - 1; i >= 0; i--) {
-          swipeTrail[i].life -= dt;
-          if (swipeTrail[i].life <= 0) swipeTrail.splice(i, 1);
-        }
-        if (swipeTrail.length > 1) {
-          hctx.save();
-          hctx.beginPath();
-          hctx.moveTo(swipeTrail[0].x, swipeTrail[0].y);
-          for (let i = 1; i < swipeTrail.length; i++) {
-            hctx.lineTo(swipeTrail[i].x, swipeTrail[i].y);
-          }
-          hctx.strokeStyle = rgba(th.pRgb, 0.65);
-          hctx.lineWidth = 4;
-          hctx.lineCap = 'round';
-          hctx.stroke();
-          hctx.restore();
-        }
-
+      function drawHands() {
         if (settings.mode !== 'hand') return;
+        const th = getTheme();
 
         for (const actor of handActors.values()) {
           if (!actor.landmarks || actor.landmarks.length !== 21) continue;
@@ -2267,44 +1634,33 @@
             [13,17],[17,18],[18,19],[19,20],[0,17]
           ];
 
-          hctx.save();
-          hctx.strokeStyle = actor.isPinching
-            ? 'rgba(245, 158, 11, 0.6)'
-            : actor.isOpenPalm ? rgba(th.pRgb, 0.55) : 'rgba(148, 163, 184, 0.32)';
-          hctx.lineWidth = 1.6;
-          hctx.beginPath();
+          ctx.save();
+          ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.6)' : rgba(th.pRgb, 0.30);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
           for (const [a, b] of bones) {
             if (!vis[a] || !vis[b]) continue;
-            hctx.moveTo(lm[a].x, lm[a].y);
-            hctx.lineTo(lm[b].x, lm[b].y);
+            ctx.moveTo(lm[a].x, lm[a].y);
+            ctx.lineTo(lm[b].x, lm[b].y);
           }
-          hctx.stroke();
-
-          // Open-palm center indicator ring
-          if (actor.isOpenPalm && !actor.isPinching) {
-            hctx.beginPath();
-            hctx.arc(actor.palmX, actor.palmY, 16, 0, Math.PI * 2);
-            hctx.strokeStyle = rgba(th.pRgb, 0.78);
-            hctx.lineWidth = 2;
-            hctx.stroke();
-          }
+          ctx.stroke();
 
           if (settings.showMarkers) {
             const bothVis = actor.thumbVisible && actor.indexVisible;
             if (bothVis && actor.isPinching) {
-              drawFingerMarker(hctx, actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'I');
-              drawFingerMarker(hctx, actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'T');
-              hctx.beginPath();
-              hctx.arc(actor.pinchX, actor.pinchY, 19, 0, Math.PI * 2);
-              hctx.strokeStyle = '#fbbf24';
-              hctx.lineWidth = 2.4;
-              hctx.stroke();
+              drawFingerMarker(actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'I');
+              drawFingerMarker(actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'T');
+              ctx.beginPath();
+              ctx.arc(actor.pinchX, actor.pinchY, 19, 0, Math.PI * 2);
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 2.4;
+              ctx.stroke();
             } else {
-              if (actor.indexVisible) drawFingerMarker(hctx, actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.85)', 'I');
-              if (actor.thumbVisible) drawFingerMarker(hctx, actor.thumbX, actor.thumbY, '#f472b6', 'rgba(244, 114, 182, 0.88)', 'T');
+              if (actor.indexVisible) drawFingerMarker(actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.85)', 'I');
+              if (actor.thumbVisible) drawFingerMarker(actor.thumbX, actor.thumbY, '#f472b6', 'rgba(244, 114, 182, 0.88)', 'T');
             }
           }
-          hctx.restore();
+          ctx.restore();
         }
       }
 
@@ -2319,25 +1675,24 @@
           handsDetector.send({ image: video }).catch(() => { isSendingFrame = false; });
         }
 
-        updateLogic(dt, now);
+        updatePhysics(dt, now);
         drawBackground();
-        drawLivingOrb(dt, now);
-        drawHandOverlay(dt);
+        drawLivingRay(dt, now);
+        drawCenteredOrb(now);
+        drawHands();
 
         requestAnimationFrame(tick);
       }
 
-      // ---------- SETTINGS UI & THEME APPLICATION ----------
+      // ---------- SETTINGS UI ----------
       function applyTheme(key) {
         if (!THEMES[key]) key = 'cyan';
         settings.theme = key;
         const th = THEMES[key];
         document.documentElement.style.setProperty('--primary', th.primary);
         document.documentElement.style.setProperty('--secondary', th.secondary);
-        document.documentElement.style.setProperty('--accent', th.accent);
         document.documentElement.style.setProperty('--border', rgba(th.pRgb, 0.30));
         themeName.textContent = th.name;
-
         themeGrid.querySelectorAll('.theme-swatch').forEach(el => {
           el.classList.toggle('active', el.dataset.theme === key);
         });
@@ -2361,26 +1716,16 @@
         }
       }
 
-      function updateHintText() {
-        if (menuOpen) {
-          bottomHint.textContent = settings.mode === 'hand'
-            ? 'Swipe hand left/right to browse • Pinch center icon to launch'
-            : 'Swipe left/right to browse • Tap center icon to launch';
-        } else {
-          bottomHint.textContent = settings.mode === 'hand'
-            ? 'Move hand to spin • Pinch to stop • Hold open palm at center (3s) for menu'
-            : 'Drag to spin • 2-finger tap to stop • Hold center (3s) for menu';
-        }
-      }
-
       function setMode(mode) {
         settings.mode = mode;
         const isHand = mode === 'hand';
         modeHandBtn.classList.toggle('active', isHand);
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
+        bottomHint.textContent = isHand
+          ? 'Move hand to spin • Hold finger nearby for energy ray • Pinch to stop'
+          : 'Drag to spin • 2-finger tap to stop';
         saveSettings();
-        updateHintText();
 
         if (isHand) startCamera();
         else {
@@ -2409,6 +1754,18 @@
       drawer.addEventListener('touchmove', (e) => {
         if (drawerStartX !== null && e.touches[0].clientX - drawerStartX > 48) { drawerStartX = null; closeDrawer(); }
       }, { passive: true });
+
+      function updateSpinSensLabel() {
+        const v = settings.spinSensitivity;
+        spinSensVal.textContent = v <= 3 ? 'Heavy' : v <= 7 ? 'Medium' : 'Snappy';
+      }
+      spinSensSlider.value = settings.spinSensitivity;
+      updateSpinSensLabel();
+      spinSensSlider.addEventListener('input', (e) => {
+        settings.spinSensitivity = Number(e.target.value);
+        updateSpinSensLabel();
+        saveSettings();
+      });
 
       volSlider.value = settings.volume;
       volVal.textContent = settings.volume === 0 ? 'Muted' : `${settings.volume}%`;
@@ -2445,32 +1802,18 @@
         applyTrackerComplexity();
       });
 
-      drawerMenuBtn.addEventListener('click', () => {
-        closeDrawer();
-        openMenu();
-      });
-
       // ---------- RESIZE & BOOT ----------
       function resize() {
         cw = window.innerWidth;
         ch = window.innerHeight;
         dpr = Math.min(window.devicePixelRatio || 1, 2);
-
         canvas.width = Math.floor(cw * dpr);
         canvas.height = Math.floor(ch * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        handCanvas.width = Math.floor(cw * dpr);
-        handCanvas.height = Math.floor(ch * dpr);
-        hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        orb.x = cw * 0.5;
-        orb.y = ch * 0.5;
       }
 
       window.addEventListener('resize', resize);
       buildThemeSwatches();
-      buildCarousel();
       applyTheme(settings.theme);
       resize();
       setMode(settings.mode);
