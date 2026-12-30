@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v9</title>
+  <title>HoloHub — Living Orb v10</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -154,7 +154,7 @@
   </div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div class="version-tag">ORB v9</div>
+  <div class="version-tag">ORB v10</div>
 
   <script>
     (() => {
@@ -178,8 +178,8 @@
           facingMode: 'user',
           spinSensitivity: 6,
           themeIdx: 0,
-          camBrightness: 55,    // 0 (pure dark void) -> 100 (bright camera feed)
-          holdSpeedIdx: 1,      // 0=0.8s, 1=1.3s, 2=2.0s
+          camBrightness: 55,
+          holdSpeedIdx: 1,
           showHandOverlay: true,
           haptics: true,
           batterySaver: false
@@ -523,10 +523,10 @@
 
       const settingsGrab = {
         active: false,
-        source: null,        // actor.id or 'touch-<id>'
-        intent: 'none',      // 'pending' | 'scroll' | 'scrollbar' | 'slider'
-        sliderKey: null,     // 'volume' | 'camBrightness'
-        hitControl: null,    // control under initial pinch for tap activation
+        source: null,
+        intent: 'none',
+        sliderKey: null,
+        hitControl: null,
         startX: 0,
         startY: 0,
         lastX: 0,
@@ -691,19 +691,19 @@
 
       const pulseSources = new Map();
 
-      // ---------- HAND TRACKING (MUTUALLY EXCLUSIVE PER-HAND PINCH / PALM) ----------
-      const PINCH_ENTER_RATIO = 0.35;
-      const PINCH_EXIT_RATIO = 0.50;
-      const PINCH_ENTER_DEBOUNCE_MS = 45;
-      const PINCH_GRACE_MS = 160;
+      // ---------- HAND TRACKING (PALM-FACING, UPRIGHT & ANTI-FALSE-PINCH ENGINE) ----------
+      const PINCH_ENTER_RATIO = 0.30;      // Tighter entry so casual resting hands don't spoof pinch
+      const PINCH_EXIT_RATIO = 0.46;
+      const PINCH_ENTER_DEBOUNCE_MS = 65;  // Filters brief transitional finger crossings
+      const PINCH_GRACE_MS = 155;
       const EDGE_PINCH_RELEASE_MS = 75;
-      const FINGER_EDGE_STABLE_MS = 65;
-      const HAND_WARMUP_MS = 75;
+      const FINGER_EDGE_STABLE_MS = 75;
+      const HAND_WARMUP_MS = 90;
       const PALM_CONFIRM_MS = 55;
       const PALM_GRACE_MS = 165;
       const HAND_SWITCH_COOLDOWN_MS = 220;
-      const MIN_HAND_SCORE = 0.64;
-      const MIN_SCALE_VIDEO_PX = 22;
+      const MIN_HAND_SCORE = 0.70;         // Rejects low-confidence background shapes
+      const MIN_SCALE_VIDEO_PX = 26;
 
       const handActors = new Map();
       let nextHandUid = 1;
@@ -745,8 +745,81 @@
         return { x: tr.offsetX + nx * tr.drawW, y: tr.offsetY + lm.y * tr.drawH };
       }
 
-      function detectRawOpenPalm(lm, pinchRatio, isPinching) {
+      // Analyzes whether the hand is upright, showing its palm, or clearly pointing/pinching
+      function analyzeHandPosture(lm, label, palmX, palmY, indexPt) {
+        const w = lm[0];
+        const v1x = lm[5].x - w.x,  v1y = lm[5].y - w.y;
+        const v2x = lm[17].x - w.x, v2y = lm[17].y - w.y;
+        const len1 = Math.hypot(v1x, v1y) || 0.0001;
+        const len2 = Math.hypot(v2x, v2y) || 0.0001;
+
+        // 1. Uprightness: +1 = fingers straight up, 0 = horizontal, -1 = hanging straight down
+        const midDx = lm[9].x - w.x;
+        const midDy = lm[9].y - w.y;
+        const midLen = Math.hypot(midDx, midDy) || 0.0001;
+        const uprightness = -midDy / midLen;
+
+        // 2. Palm-facing polarity (raw un-mirrored video -> MediaPipe 'Left' = physical Right hand)
+        // Positive = palm facing camera; near 0 = sideways/edge-on; negative = back of hand
+        const normCross = (v1x * v2y - v1y * v2x) / (len1 * len2);
+        const palmFacing = label === 'Left' ? -normCross : normCross;
+
+        // 3. Hand down / resting at bottom edge check
+        const isPointingDown = uprightness < -0.10;
+        const isRestingBottom = palmY > ch * 0.87 && uprightness < 0.30;
+        const isHandDown = isPointingDown || isRestingBottom;
+
+        // 4. Palm clearly showing to camera (not back-of-hand or thin edge-on profile)
+        const palmShowing = palmFacing >= 0.18;
+
+        // 5. Index extension check (detects intentional pointing/pinching vs relaxed closed fist)
+        const dIdxTipW = Math.hypot(lm[8].x - w.x, lm[8].y - w.y);
+        const dIdxPipW = Math.hypot(lm[6].x - w.x, lm[6].y - w.y);
+        const dIdxMcpW = Math.hypot(lm[5].x - w.x, lm[5].y - w.y);
+        const indexExtended = dIdxTipW > dIdxPipW * 1.12 && dIdxTipW > dIdxMcpW * 1.18;
+        const indexNotFist = dIdxTipW > dIdxMcpW * 1.06;
+
+        // 6. Anti-false-pinch geometry: thumb tip genuinely meeting index tip in 3D, not resting on knuckle
+        const dThumbToIdxTip = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+        const dThumbToIdxMcp = Math.hypot(lm[4].x - lm[5].x, lm[4].y - lm[5].y);
+        const dThumbToIdxPip = Math.hypot(lm[4].x - lm[6].x, lm[4].y - lm[6].y);
+        const zGap = Math.abs((lm[4].z || 0) - (lm[8].z || 0));
+
+        const pinchGeoValid =
+          !isHandDown &&
+          uprightness >= -0.02 &&
+          palmFacing >= 0.10 &&
+          indexNotFist &&
+          zGap < 0.095 &&
+          dThumbToIdxTip < dThumbToIdxMcp * 0.88 &&
+          dThumbToIdxTip < dThumbToIdxPip * 1.05;
+
+        // 7. Obvious interaction check when hand is slightly angled inside the active orb zone
+        const inOrbActiveZone =
+          nav.screen === 'orb' &&
+          Math.hypot(indexPt.x - cw * 0.5, indexPt.y - ch * 0.5) < orb.activeZoneR;
+        const obviousOrbPoint =
+          inOrbActiveZone &&
+          !isHandDown &&
+          uprightness >= 0.12 &&
+          palmFacing >= -0.06 &&
+          indexExtended;
+
+        return {
+          uprightness,
+          palmFacing,
+          isHandDown,
+          palmShowing,
+          indexExtended,
+          pinchGeoValid,
+          obviousOrbPoint
+        };
+      }
+
+      function detectRawOpenPalm(lm, pinchRatio, isPinching, posture) {
         if (isPinching || pinchRatio < 0.46) return false;
+        if (posture.isHandDown || !posture.palmShowing || posture.uprightness < 0.15) return false;
+
         const w = lm[0];
         const fingers = [
           [8, 6, 5],
@@ -770,13 +843,22 @@
         return extended >= 4 && thumbSpread > 0.88;
       }
 
+      function isActorActivelyEngaged(actor) {
+        if (!actor) return false;
+        if (gestureLock.ownerId === actor.id && gestureLock.mode !== 'none') return true;
+        if (wheel.grabbed && wheel.grabSource === actor.id) return true;
+        if (settingsGrab.active && settingsGrab.source === actor.id) return true;
+        if (actor.isPinching || actor.isOpenPalm) return true;
+        return false;
+      }
+
       function applyTrackerComplexity() {
         if (!handsDetector) return;
         handsDetector.setOptions({
           maxNumHands: 2,
           modelComplexity: settings.batterySaver ? 0 : 1,
-          minDetectionConfidence: 0.66,
-          minTrackingConfidence: 0.60
+          minDetectionConfidence: 0.70,
+          minTrackingConfidence: 0.64
         });
       }
 
@@ -849,6 +931,7 @@
         for (let idx = 0; idx < rawList.length; idx++) {
           const lm = rawList[idx];
           const score = handedness[idx]?.score ?? 1;
+          const label = handedness[idx]?.label || 'Right';
           if (score < MIN_HAND_SCORE) continue;
 
           const mapped = lm.map(p => mapLandmark(p, tr));
@@ -858,7 +941,7 @@
           for (let k = 0; k < 21; k++) {
             if (lmVisible[k]) { visCount++; sumX += mapped[k].x; sumY += mapped[k].y; }
           }
-          if (visCount < 2) continue;
+          if (visCount < 4) continue;
 
           const indexBonePx =
             Math.hypot((lm[5].x - lm[6].x) * tr.vw, (lm[5].y - lm[6].y) * tr.vh) +
@@ -895,8 +978,12 @@
           const palmScreenPx = palmPx * tr.scale;
           const ratio = (thumbVisible && indexVisible) ? (pinchPx / Math.max(12, palmPx)) : 2.0;
 
+          const posture = analyzeHandPosture(lm, label, palmX, palmY, index);
+
           detections.push({
             rawLm: lm,
+            label,
+            posture,
             thumb, index, thumbVisible, indexVisible,
             pinchX: (thumb.x + index.x) * 0.5,
             pinchY: (thumb.y + index.y) * 0.5,
@@ -933,7 +1020,25 @@
 
         for (let i = 0; i < detections.length; i++) {
           const det = detections[i];
+          const posture = det.posture;
           let actor = matched.get(i);
+
+          // Strict Gate: Ignore hands that are down or not showing palm unless obviously interacting
+          const alreadyEngaged = isActorActivelyEngaged(actor);
+          const canContinueEngaged =
+            alreadyEngaged &&
+            posture.uprightness >= -0.22 &&
+            posture.palmFacing >= -0.05 &&
+            det.palmY <= ch * 0.92;
+          const isValidNewOrIdle =
+            !posture.isHandDown &&
+            (posture.palmShowing || posture.obviousOrbPoint);
+
+          if (!isValidNewOrIdle && !canContinueEngaged) {
+            // Leave actor unseen so it cleanly drops out instead of phantom-interacting
+            continue;
+          }
+
           if (!actor) {
             const id = `hand-${nextHandUid++}`;
             const bothVis = det.thumbVisible && det.indexVisible;
@@ -1024,19 +1129,26 @@
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
 
-          // Per-hand Pinch Detection (blocked if hand is locked to palm)
+          // --- PER-HAND ANTI-FALSE-PINCH DETECTION ---
           const bothVis = det.thumbVisible && det.indexVisible;
-          const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
+          const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 3;
           const handCanPinch = actor.handLock !== 'palm' && !(actor.handBlockedMode === 'pinch' && now < actor.handBlockedUntil);
 
-          if (!bothVis || !handCanPinch) {
+          // On the Orb screen, ignore pinches happening far away in screen corners
+          const inPinchIntentZone = nav.screen !== 'orb' ||
+            Math.hypot(actor.pinchX - cw * 0.5, actor.pinchY - ch * 0.5) < orb.activeZoneR * 1.35;
+
+          const allowPinchEnter = posture.pinchGeoValid && inPinchIntentZone;
+          const allowPinchHold = !posture.isHandDown && posture.palmFacing >= -0.02;
+
+          if (!bothVis || !handCanPinch || (!actor.isPinching && !allowPinchEnter) || (actor.isPinching && !allowPinchHold)) {
             if (!bothVis) {
               actor.pinchFingersVisibleSince = 0;
               actor.pinchRatio = 2.0;
             }
             actor.rawPinch = false;
             actor.pinchStartAt = 0;
-            if (actor.isPinching && (!handCanPinch || now - actor.lastPinchTime > EDGE_PINCH_RELEASE_MS)) {
+            if (actor.isPinching && (!handCanPinch || !allowPinchHold || now - actor.lastPinchTime > EDGE_PINCH_RELEASE_MS)) {
               actor.isPinching = false;
               if (actor.handLock === 'pinch') {
                 actor.handLock = 'none';
@@ -1052,9 +1164,9 @@
               actor.pinchRatio = actor.pinchRatio * 0.35 + det.ratio * 0.65;
             }
             const stable = (now - actor.pinchFingersVisibleSince) >= FINGER_EDGE_STABLE_MS;
-            const withinDist = det.pinchScreenPx < Math.min(66, det.palmScreenPx * 0.46);
+            const withinDist = det.pinchScreenPx < Math.min(58, det.palmScreenPx * 0.42);
 
-            if (!actor.rawPinch && actor.pinchRatio < PINCH_ENTER_RATIO && withinDist) {
+            if (!actor.rawPinch && actor.pinchRatio < PINCH_ENTER_RATIO && withinDist && allowPinchEnter) {
               actor.rawPinch = true;
               actor.pinchStartAt = now;
             } else if (actor.rawPinch && (actor.pinchRatio > PINCH_EXIT_RATIO || !withinDist)) {
@@ -1080,9 +1192,9 @@
             }
           }
 
-          // Per-hand Open Palm Detection (blocked if hand is locked to pinch)
+          // --- PER-HAND OPEN PALM DETECTION (requires upright palm facing camera) ---
           const handCanPalm = actor.handLock !== 'pinch' && !actor.rawPinch && !(actor.handBlockedMode === 'palm' && now < actor.handBlockedUntil);
-          const rawPalm = handCanPalm && detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch);
+          const rawPalm = handCanPalm && detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch, posture);
 
           if (rawPalm) {
             if (!actor.rawOpenPalm) {
@@ -1108,8 +1220,9 @@
           }
         }
 
+        // Prune dropped or ignored hands promptly so resting hands vanish cleanly
         for (const [id, actor] of handActors.entries()) {
-          if (!actor.seenInLatestFrame && now - actor.lastSeen > 220) {
+          if (!actor.seenInLatestFrame && now - actor.lastSeen > 140) {
             handActors.delete(id);
           }
         }
@@ -1131,7 +1244,6 @@
           moved: false
         });
 
-        // Start Settings touch grab immediately if inside the scrollable deck
         if (nav.screen === 'settings' && !settingsGrab.active && canUseMode('pinch', now)) {
           const layout = getSettingsLayout();
           if (e.clientY >= layout.viewTop && e.clientY <= layout.viewBottom) {
@@ -1231,7 +1343,7 @@
         const viewCy = viewTop + viewH * 0.5;
 
         const cardW = Math.min(cw - 48, 352);
-        const cardX = cx - cardW * 0.5 - 6; // slight room on right for scroll wheel track
+        const cardX = cx - cardW * 0.5 - 6;
         const rowH = 82;
         const rowGap = 14;
         const rowStep = rowH + rowGap;
@@ -1245,9 +1357,8 @@
 
         const baseStartY = viewTop + 12 + rowH * 0.5;
 
-        // Build the 6 holographic rows in scroll space
         const rows = [];
-        const controls = []; // interactive hit targets inside visible viewport
+        const controls = [];
 
         function addRow(rowIdx, id, kind) {
           const cy = baseStartY + rowIdx * rowStep - settingsScroll.y;
@@ -1259,7 +1370,7 @@
           return row;
         }
 
-        // Row 0: Volume (Pinch-Slider)
+        // Row 0: Volume
         const rVol = addRow(0, 'row_volume', 'slider');
         rVol.sliderKey = 'volume';
         rVol.iconX = cardX + 34;
@@ -1271,7 +1382,7 @@
         rVol.knobX = rVol.barX + rVol.barW * rVol.pct;
         rVol.hoverText = `VOLUME: ${settings.volume === 0 ? 'MUTED' : settings.volume + '%'} — PINCH KNOB TO SLIDE`;
 
-        // Row 1: Theme (3 Glowing Colour Circles)
+        // Row 1: Theme
         const rTheme = addRow(1, 'row_theme', 'theme');
         rTheme.iconX = cardX + 34;
         const swCenterX = cardX + 70 + (cardW - 94) * 0.5;
@@ -1292,7 +1403,7 @@
           return c;
         });
 
-        // Row 2: Camera Dimmer (Pinch-Slider)
+        // Row 2: Camera Dimmer
         const rDim = addRow(2, 'row_dimmer', 'slider');
         rDim.sliderKey = 'camBrightness';
         rDim.iconX = cardX + 34;
@@ -1304,7 +1415,7 @@
         rDim.knobX = rDim.barX + rDim.barW * rDim.pct;
         rDim.hoverText = `CAMERA DIMMER: ${settings.camBrightness === 0 ? 'DARK VOID' : settings.camBrightness + '%'} — PINCH TO SLIDE`;
 
-        // Row 3: Palm Hold Speed (3 Speed Arc Presets)
+        // Row 3: Palm Hold Speed
         const rSpeed = addRow(3, 'row_speed', 'speed');
         rSpeed.iconX = cardX + 34;
         rSpeed.presets = HOLD_SPEEDS.map((sp, i) => {
@@ -1323,7 +1434,7 @@
           return c;
         });
 
-        // Row 4: Gestures & Tracking Toggles (Hand Overlay | Flip Camera)
+        // Row 4: Gestures & Tracking Toggles
         const rTrack = addRow(4, 'row_tracking', 'dual_toggle');
         const halfW = (cardW - 14) * 0.5;
         rTrack.tiles = [
@@ -1356,7 +1467,7 @@
         ];
         controls.push(...rTrack.tiles);
 
-        // Row 5: Device & Feedback Toggles (Haptics | Battery Saver)
+        // Row 5: Device & Feedback Toggles
         const rDev = addRow(5, 'row_device', 'dual_toggle');
         rDev.tiles = [
           {
@@ -1402,16 +1513,13 @@
         };
       }
 
-      // Hit-test inside Settings scrollable viewport
       function hitTestSettingsPoint(px, py, layout) {
         if (py < layout.viewTop || py > layout.viewBottom) return null;
 
-        // 1. Scrollbar track on right edge
         if (layout.maxScroll > 4 && Math.abs(px - layout.scrollBar.x) <= 24) {
           return { type: 'scrollbar' };
         }
 
-        // 2. Slider knobs (immediate priority) & slider tracks
         for (const sl of layout.sliders) {
           if (Math.hypot(px - sl.knobX, py - sl.cy) <= 38) {
             return { type: 'slider_knob', slider: sl };
@@ -1421,7 +1529,6 @@
           }
         }
 
-        // 3. Clickable controls (theme colours, speed dots, dual toggles)
         for (const ctrl of layout.controls) {
           if (ctrl.w) {
             if (Math.abs(px - ctrl.x) <= ctrl.w * 0.52 && Math.abs(py - ctrl.y) <= ctrl.h * 0.52) {
@@ -1434,7 +1541,6 @@
           }
         }
 
-        // 4. Empty card / deck background (scrolls vertically)
         return { type: 'deck' };
       }
 
@@ -1520,7 +1626,6 @@
         settingsGrab.hitControl = null;
         releaseGestureLock('pinch', now);
 
-        // Quick pinch-tap inside Settings triggers the button or jumps slider track
         if (intent === 'pending' && travel < 22) {
           if (ctrl) {
             executeSettingsControl(ctrl);
@@ -1584,7 +1689,7 @@
         }
       }
 
-      // ---------- HOLD MANAGER (RESPECTS USER HOLD SPEED + CLEAN CANCEL) ----------
+      // ---------- HOLD MANAGER ----------
       function updateHold(targetId, ownerId, countdownPrefix, onComplete, now) {
         if (now < nav.cooldownUntil || !canUseMode('palm', now)) {
           if (nav.holdTarget !== null) {
@@ -1935,7 +2040,6 @@
           settingsScroll.maxY = layout.maxScroll;
           settingsScroll.y = Math.max(0, Math.min(settingsScroll.maxY, settingsScroll.y));
 
-          // 1. Track active pinch/touch grab inside Settings deck
           let activePtr = null;
           if (settingsGrab.active && settingsGrab.source) {
             if (settingsGrab.source.startsWith('hand-')) {
@@ -1951,7 +2055,6 @@
             }
           }
 
-          // Start a hand pinch grab if unlocked
           if (!settingsGrab.active && now > nav.cooldownUntil && canUseMode('pinch', now)) {
             for (const actor of hands) {
               if (!actor.effectivePinch) continue;
@@ -1962,9 +2065,7 @@
             }
           }
 
-          // Process active Settings grab (scroll, scrollbar scrub, or slider slide)
           if (settingsGrab.active && activePtr) {
-            const dx = activePtr.x - settingsGrab.lastX;
             const dy = activePtr.y - settingsGrab.lastY;
             const totalDx = activePtr.x - settingsGrab.startX;
             const totalDy = activePtr.y - settingsGrab.startY;
@@ -1973,7 +2074,6 @@
             settingsGrab.grabX = activePtr.x;
             settingsGrab.grabY = activePtr.y;
 
-            // Resolve pending directional intent cleanly
             if (settingsGrab.intent === 'pending') {
               if (Math.abs(totalDy) > 15 && Math.abs(totalDy) >= Math.abs(totalDx) * 0.9) {
                 settingsGrab.intent = 'scroll';
@@ -2003,7 +2103,6 @@
               applySliderValue(settingsGrab.sliderKey, activePtr.x, layout, now);
             }
           } else {
-            // Smooth inertial scroll coasting after pinch release
             if (Math.abs(settingsScroll.vel) > 8) {
               settingsScroll.y += settingsScroll.vel * dt;
               settingsScroll.vel *= Math.pow(0.04, dt);
@@ -2014,7 +2113,6 @@
             }
           }
 
-          // 2. Open-Palm Hold on pinned Home/Menu return icons OR visible Settings controls
           if (!settingsGrab.active && Math.abs(settingsScroll.vel) < 95 && canUseMode('palm', now)) {
             let hitReturn = null;
             let hitOwner = null;
@@ -2052,7 +2150,6 @@
             updateHold(null, null, '', null, now);
           }
 
-          // 3. Hover-to-Identify via index finger (keeps UI icon-only while terminal explains each icon)
           if (!settingsGrab.active && !nav.holdTarget && gestureLock.mode === 'none' && Math.abs(settingsScroll.vel) < 30) {
             let newHoverKey = null;
             let newHoverMsg = null;
@@ -2140,7 +2237,7 @@
         }
       }
 
-      // ---------- ICON RENDERERS (ALL ICON-ONLY, THEME-MATCHED) ----------
+      // ---------- ICON RENDERERS ----------
       function drawMiniOrbIcon(x, y, radius, alpha) {
         const th = getTheme();
         const fov = 260;
@@ -2322,7 +2419,6 @@
         ctx.arc(x, y + 2, r, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Top button crown
         ctx.beginPath();
         ctx.moveTo(x - 4, y - r - 2);
         ctx.lineTo(x + 4, y - r - 2);
@@ -2330,7 +2426,6 @@
         ctx.lineTo(x, y - r + 2);
         ctx.stroke();
 
-        // Clock hand
         ctx.beginPath();
         ctx.moveTo(x, y + 2);
         ctx.lineTo(x + r * 0.55, y - r * 0.25);
@@ -2350,21 +2445,20 @@
         ctx.lineJoin = 'round';
         if (active) { ctx.shadowColor = th.primary; ctx.shadowBlur = 12; }
 
-        // Stylized open palm outline
         ctx.beginPath();
         ctx.moveTo(x - 8 * s, y + 14 * s);
-        ctx.lineTo(x - 13 * s, y + 1 * s);   // thumb out
+        ctx.lineTo(x - 13 * s, y + 1 * s);
         ctx.lineTo(x - 8 * s, y - 2 * s);
-        ctx.lineTo(x - 8 * s, y - 13 * s);   // index
+        ctx.lineTo(x - 8 * s, y - 13 * s);
         ctx.lineTo(x - 4 * s, y - 13 * s);
         ctx.lineTo(x - 3 * s, y - 4 * s);
-        ctx.lineTo(x - 1 * s, y - 16 * s);   // middle
+        ctx.lineTo(x - 1 * s, y - 16 * s);
         ctx.lineTo(x + 3 * s, y - 16 * s);
         ctx.lineTo(x + 3 * s, y - 4 * s);
-        ctx.lineTo(x + 6 * s, y - 14 * s);   // ring
+        ctx.lineTo(x + 6 * s, y - 14 * s);
         ctx.lineTo(x + 10 * s, y - 13 * s);
         ctx.lineTo(x + 8 * s, y - 2 * s);
-        ctx.lineTo(x + 13 * s, y - 8 * s);   // pinky
+        ctx.lineTo(x + 13 * s, y - 8 * s);
         ctx.lineTo(x + 15 * s, y - 5 * s);
         ctx.lineTo(x + 10 * s, y + 14 * s);
         ctx.closePath();
@@ -2392,12 +2486,10 @@
         ctx.shadowColor = th.primary;
         ctx.shadowBlur = 12;
 
-        // Camera body
         drawRoundRectPath(x - 15 * s, y - 9 * s, 30 * s, 20 * s, 5);
         ctx.fill();
         ctx.stroke();
 
-        // Top prism bump
         ctx.beginPath();
         ctx.moveTo(x - 6 * s, y - 9 * s);
         ctx.lineTo(x - 3 * s, y - 14 * s);
@@ -2405,7 +2497,6 @@
         ctx.lineTo(x + 6 * s, y - 9 * s);
         ctx.stroke();
 
-        // Circular swap arrows inside lens
         ctx.beginPath();
         ctx.arc(x, y + 1 * s, 6 * s, 0.3, Math.PI - 0.3);
         ctx.stroke();
@@ -2425,13 +2516,11 @@
         ctx.lineWidth = 2;
         if (active) { ctx.shadowColor = th.primary; ctx.shadowBlur = 12; }
 
-        // Phone silhouette
         drawRoundRectPath(x - 7 * s, y - 13 * s, 14 * s, 26 * s, 3.5);
         ctx.fill();
         ctx.stroke();
 
         if (active) {
-          // Vibration waves left & right
           for (const dir of [-1, 1]) {
             ctx.beginPath();
             ctx.moveTo(x + dir * 11 * s, y - 7 * s);
@@ -2460,7 +2549,6 @@
         ctx.lineWidth = 2;
         if (active) { ctx.shadowColor = '#10b981'; ctx.shadowBlur = 14; }
 
-        // Battery body + terminal tip
         drawRoundRectPath(x - 14 * s, y - 9 * s, 25 * s, 18 * s, 4);
         ctx.fill();
         ctx.stroke();
@@ -2468,7 +2556,6 @@
         ctx.fill();
         ctx.stroke();
 
-        // Lightning bolt inside
         ctx.beginPath();
         ctx.moveTo(x + 1 * s, y - 6 * s);
         ctx.lineTo(x - 5 * s, y + 1 * s);
@@ -2726,7 +2813,6 @@
         const th = getTheme();
         const layout = getSettingsLayout();
 
-        // 1. Clipped Vertical Scroll Viewport
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, layout.viewTop, cw, layout.viewH);
@@ -2739,14 +2825,12 @@
 
           const isRowHovered = settingsScroll.hoverKey === row.id;
 
-          // Subtle curved wheel perspective around each row's center
           ctx.save();
           ctx.translate(row.x + row.w * 0.5, row.cy);
           ctx.scale(row.scale, row.scale);
           ctx.translate(-(row.x + row.w * 0.5), -row.cy);
 
           if (row.kind !== 'dual_toggle') {
-            // Holographic Glass Card Backdrop
             ctx.fillStyle = `rgba(6, 14, 34, ${0.72 * rAlpha})`;
             ctx.strokeStyle = isRowHovered ? rgba(th.pRgb, 0.72 * rAlpha) : rgba(th.pRgb, 0.28 * rAlpha);
             ctx.lineWidth = isRowHovered ? 2 : 1.3;
@@ -2755,7 +2839,6 @@
             ctx.stroke();
           }
 
-          // --- ROW TYPE: PINCH-SLIDER (Volume & Camera Dimmer) ---
           if (row.kind === 'slider') {
             const isGrabbed = settingsGrab.active && settingsGrab.intent === 'slider' && settingsGrab.sliderKey === row.sliderKey;
 
@@ -2765,7 +2848,6 @@
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
 
-            // Track
             ctx.fillStyle = `rgba(10, 22, 46, ${0.80 * rAlpha})`;
             ctx.strokeStyle = isGrabbed ? `rgba(251, 191, 36, ${0.80 * rAlpha})` : rgba(th.pRgb, 0.36 * rAlpha);
             ctx.lineWidth = isGrabbed ? 2 : 1.4;
@@ -2773,7 +2855,6 @@
             ctx.fill();
             ctx.stroke();
 
-            // Ticks
             for (let i = 1; i < 8; i++) {
               const tx = row.barX + (row.barW * i) / 8;
               ctx.beginPath();
@@ -2784,7 +2865,6 @@
               ctx.stroke();
             }
 
-            // Fill
             if (row.pct > 0.01) {
               const fillW = Math.max(row.barH, row.barW * row.pct);
               const g = ctx.createLinearGradient(row.barX, 0, row.barX + row.barW, 0);
@@ -2797,7 +2877,6 @@
               ctx.fill();
             }
 
-            // Knob
             const kr = isGrabbed ? row.knobR * 1.18 : row.knobR;
             ctx.beginPath();
             ctx.arc(row.knobX, row.cy, kr, 0, Math.PI * 2);
@@ -2818,7 +2897,6 @@
             ctx.restore();
           }
 
-          // --- ROW TYPE: THEME (3 Clickable/Pinchable Colour Orbs) ---
           else if (row.kind === 'theme') {
             drawPaletteIcon(row.iconX, row.cy, 44, rAlpha);
             ctx.save();
@@ -2860,7 +2938,6 @@
             ctx.restore();
           }
 
-          // --- ROW TYPE: PALM HOLD SPEED (3 Visual Arc Presets) ---
           else if (row.kind === 'speed') {
             drawStopwatchIcon(row.iconX, row.cy, 44, rAlpha);
             ctx.save();
@@ -2879,7 +2956,6 @@
               ctx.fill();
               ctx.stroke();
 
-              // Inner speed duration arc (short = Fast 0.8s, medium = 1.3s, long = Slow 2.0s)
               ctx.beginPath();
               ctx.arc(sp.x, sp.y, r * 0.56, -Math.PI * 0.5, -Math.PI * 0.5 + sp.speed.arc * Math.PI * 2);
               ctx.strokeStyle = isSel ? `rgba(224, 249, 255, ${0.98 * rAlpha})` : rgba(th.pRgb, 0.82 * rAlpha);
@@ -2901,7 +2977,6 @@
             ctx.restore();
           }
 
-          // --- ROW TYPE: DUAL HOLOGRAPHIC TOGGLE TILES ---
           else if (row.kind === 'dual_toggle') {
             for (const tile of row.tiles) {
               const isHeld = nav.holdTarget === tile.id;
@@ -2924,7 +2999,6 @@
               ctx.fill();
               ctx.stroke();
 
-              // Small status LED dot in top-right of each tile
               ctx.beginPath();
               ctx.arc(tx + tile.w - 14, ty + 14, 4, 0, Math.PI * 2);
               ctx.fillStyle = tile.active
@@ -2932,7 +3006,6 @@
                 : `rgba(148, 163, 184, ${0.32 * rAlpha})`;
               ctx.fill();
 
-              // Hold progress perimeter glow
               if (prog > 0.01) {
                 ctx.beginPath();
                 ctx.arc(tile.x, tile.y, Math.min(tile.w, tile.h) * 0.44, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
@@ -2953,7 +3026,6 @@
           ctx.restore();
         }
 
-        // Top & bottom subtle vignette fades inside clipped scroll area
         const topFade = ctx.createLinearGradient(0, layout.viewTop, 0, layout.viewTop + 26);
         topFade.addColorStop(0, 'rgba(3, 6, 17, 0.85)');
         topFade.addColorStop(1, 'rgba(3, 6, 17, 0)');
@@ -2968,7 +3040,6 @@
 
         ctx.restore();
 
-        // 2. Vertical Holographic Scrollbar Track & Glowing Thumb (on right side)
         if (layout.maxScroll > 4) {
           const sb = layout.scrollBar;
           const isScrolling = settingsGrab.active && (settingsGrab.intent === 'scroll' || settingsGrab.intent === 'scrollbar');
@@ -2997,18 +3068,16 @@
           ctx.restore();
         }
 
-        // 3. Pinned Bottom Return Tiles (Home Orb & Menu)
         for (const node of layout.nodes) {
           drawHoloTile(node, now, alpha, false);
         }
       }
 
-      // ===== DRAW HANDS (RESPECTS HAND OVERLAY TOGGLE & GESTURE LOCK) =====
+      // ===== DRAW HANDS =====
       function drawHands() {
         const th = getTheme();
         const showFull = settings.showHandOverlay;
 
-        // Completely unobstructed hologram on the Orb screen when Hand Overlay is OFF
         if (!showFull && nav.screen === 'orb') return;
 
         for (const actor of handActors.values()) {
@@ -3060,7 +3129,6 @@
               ctx.fill();
             }
           } else {
-            // Minimal subtle cursor dot only inside Menu/Settings when overlay is OFF
             if (actor.indexVisible) {
               ctx.beginPath();
               ctx.arc(actor.x, actor.y, 4.5, 0, Math.PI * 2);
