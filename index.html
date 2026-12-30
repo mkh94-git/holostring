@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v3</title>
+  <title>HoloHub — Living Orb v4</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
       --bg: #030611;
       --panel: rgba(7, 13, 28, 0.92);
       --primary: #22d3ee;
-      --secondary: #a855f7;
+      --secondary: #38bdf8;
       --accent: #f59e0b;
       --border: rgba(34, 211, 238, 0.28);
       --text: #e2e8f0;
@@ -375,7 +375,7 @@
       <div class="pill">
         <span class="dot warn" id="statusDot"></span>
         <span id="statusText">Starting Camera...</span>
-        <span class="ver-tag">ORB v3</span>
+        <span class="ver-tag">ORB v4</span>
       </div>
     </div>
     <div class="hud-group">
@@ -455,13 +455,13 @@
     </div>
 
     <div class="legend">
-      <div><b>Bring Hand Close:</b> The mesh facing your palm pulses &amp; swells with energy.</div>
-      <div><b>Move Hand:</b> Spin the centered 3D orb in any direction.</div>
+      <div><b>Index Finger(s) Close:</b> Mesh pulses &amp; bulges toward 1 or both index tips.</div>
+      <div><b>Swipe Inside Zone:</b> Spin the orb — outer dark area stays inactive.</div>
       <div><b>Pinch ([I] + [T]):</b> Instantly brake &amp; lock the orb.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Bring hand close to pulse • Move hand to spin • Pinch to stop</div>
+  <div class="hint" id="bottomHint">Index finger(s) near orb to pulse &amp; spin • Pinch to stop</div>
 
   <script>
     (() => {
@@ -675,27 +675,25 @@
 
       const mainShell = buildIcosphere(2); // 162 verts, 480 edges
 
-      // ---------- ORB STATE (ALWAYS CENTER-LOCKED, 50% SIZE) ----------
+      // ---------- ORB STATE (ALWAYS CENTER-LOCKED, NO PASSIVE IDLE SPIN) ----------
       let cw = window.innerWidth;
       let ch = window.innerHeight;
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       const orb = {
         radius: 58,
+        activeZoneR: 150,
         quat: qFromAxisAngle(0.3, 1, 0.1, 0.4),
         spinVelX: 0,
-        spinVelY: 0.22,
+        spinVelY: 0,
         braked: false,
         brakeFlash: 0,
         postBrakeUntil: 0,
-        lastInteractAt: 0,
-        // Whole-hand magnetic proximity pulse state
-        pulseStrength: 0, // 0 (out of range -> normal sphere) -> 1 (hand close -> pulsing bulge)
-        pullDirX: 0,
-        pullDirY: 0,
-        handX: cw * 0.5,
-        handY: ch * 0.5
+        totalPulse: 0
       };
+
+      // Per-source smoothed proximity pulses (supports both index fingers simultaneously!)
+      const pulseSources = new Map();
 
       // ---------- HAND TRACKING (EDGE-SAFE ENGINE) ----------
       const PINCH_ENTER_RATIO = 0.34;
@@ -878,7 +876,6 @@
           }
           if (palmPx < MIN_SCALE_VIDEO_PX) continue;
 
-          // Anchor to the whole hand / palm center (average of wrist & knuckles, or visible centroid)
           let palmX, palmY;
           if (lmVisible[0] && lmVisible[5] && lmVisible[9] && lmVisible[17]) {
             palmX = (mapped[0].x + mapped[5].x + mapped[9].x + mapped[17].x) * 0.25;
@@ -951,14 +948,14 @@
             actor = {
               id,
               x: det.index.x, y: det.index.y,
+              prevX: det.index.x, prevY: det.index.y,
+              idxDx: 0, idxDy: 0,
               thumbX: det.thumb.x, thumbY: det.thumb.y,
               thumbVisible: det.thumbVisible,
               indexVisible: det.indexVisible,
               pinchFingersVisibleSince: bothVis ? now : 0,
               pinchX: det.pinchX, pinchY: det.pinchY,
               palmX: det.palmX, palmY: det.palmY,
-              prevPalmX: det.palmX, prevPalmY: det.palmY,
-              moveDx: 0, moveDy: 0,
               moveDt: 0.033,
               pinchRatio: det.ratio,
               rawPinch: false,
@@ -986,17 +983,18 @@
           const rawIndexJump = Math.hypot(det.index.x - actor.x, det.index.y - actor.y);
           const rawThumbJump = Math.hypot(det.thumb.x - actor.thumbX, det.thumb.y - actor.thumbY);
 
-          actor.prevPalmX = actor.palmX;
-          actor.prevPalmY = actor.palmY;
+          actor.prevX = actor.x;
+          actor.prevY = actor.y;
 
           actor.palmX = smoothCoord(actor.palmX, det.palmX, rawPalmJump, 0.32, 0.85);
           actor.palmY = smoothCoord(actor.palmY, det.palmY, rawPalmJump, 0.32, 0.85);
 
           if (indexJustAppeared) {
             actor.x = det.index.x; actor.y = det.index.y;
+            actor.prevX = actor.x; actor.prevY = actor.y;
           } else if (det.indexVisible) {
-            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.30, 0.85);
-            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.30, 0.85);
+            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.30, 0.86);
+            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.30, 0.86);
           }
 
           if (thumbJustAppeared) {
@@ -1011,11 +1009,11 @@
             actor.pinchY = (actor.y + actor.thumbY) * 0.5;
           }
 
-          const teleported = rawPalmJump > maxJump;
-          actor.moveDx = teleported ? 0 : (actor.palmX - actor.prevPalmX);
-          actor.moveDy = teleported ? 0 : (actor.palmY - actor.prevPalmY);
+          const teleported = indexJustAppeared || rawIndexJump > maxJump;
+          actor.idxDx = (det.indexVisible && !teleported) ? (actor.x - actor.prevX) : 0;
+          actor.idxDy = (det.indexVisible && !teleported) ? (actor.y - actor.prevY) : 0;
           actor.moveDt = frameDt;
-          actor.unprocessedMove = !teleported;
+          actor.unprocessedMove = det.indexVisible && !teleported;
 
           actor.thumbVisible = det.thumbVisible;
           actor.indexVisible = det.indexVisible;
@@ -1025,7 +1023,7 @@
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
 
-          // Edge-safe pinch detection
+          // Edge-safe pinch detection (thumb is ONLY used for pinch brake)
           const bothVis = det.thumbVisible && det.indexVisible;
           const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
 
@@ -1121,8 +1119,10 @@
       function updatePhysics(dt, now) {
         const cx = cw * 0.5;
         const cy = ch * 0.5;
-        // 50% smaller sphere (matches old inner sphere size)
+
+        // 50% size single sphere + tight inner active zone (outer dark area stays inactive)
         orb.radius = Math.max(46, Math.min(cw, ch) * 0.145);
+        orb.activeZoneR = Math.max(orb.radius * 2.45, Math.min(cw, ch) * 0.34);
 
         if (settings.mode === 'hand' && now - lastHandFrameTime > 450) {
           liveHandCount = 0;
@@ -1131,7 +1131,7 @@
         const hands = settings.mode === 'hand' ? Array.from(handActors.values()) : [];
         const sensGain = 0.0075 + settings.spinSensitivity * 0.0022;
 
-        // 1. Pinch-brake across hands & 2-finger touch
+        // 1. Pinch-brake (works cleanly to lock orb)
         let anyBrake = activeTouches.size >= 2;
         for (const actor of hands) {
           if (actor.isPinching) {
@@ -1148,90 +1148,126 @@
         }
         orb.braked = anyBrake;
 
-        // 2. Whole-hand magnetic proximity zone (anchored to PALM center, not index tip)
-        const pulseRange = Math.max(orb.radius * 3.1, Math.min(cw, ch) * 0.44);
-        let closestPalm = null;
-        let closestDist = Infinity;
+        // 2. Dual-Index Proximity Pulses (strictly inside activeZoneR; thumbs ignored)
+        const activeIds = new Set();
 
         for (const actor of hands) {
-          const d = Math.hypot(actor.palmX - cx, actor.palmY - cy);
-          if (d < closestDist) {
-            closestDist = d;
-            closestPalm = { x: actor.palmX, y: actor.palmY, dist: d };
+          if (!actor.indexVisible || actor.isPinching) continue;
+          const dx = actor.x - cx;
+          const dy = actor.y - cy;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < orb.activeZoneR) {
+            activeIds.add(actor.id);
+            const d = dist || 1;
+            const dirX = dx / d;
+            const dirY = dy / d;
+            const normProx = 1 - Math.max(0, Math.min(1, (dist - orb.radius * 0.72) / (orb.activeZoneR - orb.radius * 0.72)));
+            const targetStrength = Math.pow(normProx, 0.75);
+
+            let ps = pulseSources.get(actor.id);
+            if (!ps) {
+              ps = { x: actor.x, y: actor.y, dirX, dirY, strength: 0 };
+              pulseSources.set(actor.id, ps);
+            }
+            ps.x += (actor.x - ps.x) * Math.min(1, dt * 18);
+            ps.y += (actor.y - ps.y) * Math.min(1, dt * 18);
+            ps.dirX += (dirX - ps.dirX) * Math.min(1, dt * 16);
+            ps.dirY += (dirY - ps.dirY) * Math.min(1, dt * 16);
+            const dl = Math.hypot(ps.dirX, ps.dirY) || 1;
+            ps.dirX /= dl;
+            ps.dirY /= dl;
+            ps.strength += (targetStrength - ps.strength) * Math.min(1, dt * 9.5);
           }
         }
-        if (!closestPalm && activeTouches.size === 1) {
-          const t = activeTouches.values().next().value;
-          const d = Math.hypot(t.x - cx, t.y - cy);
-          closestPalm = { x: t.x, y: t.y, dist: d };
+
+        // Touch mode single-finger pulse inside active zone
+        if (settings.mode === 'touch' && activeTouches.size === 1) {
+          const [pid, t] = activeTouches.entries().next().value;
+          const dx = t.x - cx;
+          const dy = t.y - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist < orb.activeZoneR) {
+            const id = `touch-${pid}`;
+            activeIds.add(id);
+            const d = dist || 1;
+            const normProx = 1 - Math.max(0, Math.min(1, (dist - orb.radius * 0.72) / (orb.activeZoneR - orb.radius * 0.72)));
+            let ps = pulseSources.get(id);
+            if (!ps) {
+              ps = { x: t.x, y: t.y, dirX: dx / d, dirY: dy / d, strength: 0 };
+              pulseSources.set(id, ps);
+            }
+            ps.x = t.x; ps.y = t.y;
+            ps.dirX = dx / d; ps.dirY = dy / d;
+            ps.strength += (Math.pow(normProx, 0.75) - ps.strength) * Math.min(1, dt * 9.5);
+          }
         }
 
-        if (closestPalm && closestPalm.dist < pulseRange) {
-          orb.lastInteractAt = now;
-          const dx = closestPalm.x - cx;
-          const dy = closestPalm.y - cy;
-          const d = Math.hypot(dx, dy) || 1;
-          const dirX = dx / d;
-          const dirY = dy / d;
-
-          // Smoothly rotate pull direction toward the hand's palm
-          orb.pullDirX += (dirX - orb.pullDirX) * Math.min(1, dt * 12);
-          orb.pullDirY += (dirY - orb.pullDirY) * Math.min(1, dt * 12);
-          const dl = Math.hypot(orb.pullDirX, orb.pullDirY) || 1;
-          orb.pullDirX /= dl;
-          orb.pullDirY /= dl;
-
-          orb.handX += (closestPalm.x - orb.handX) * Math.min(1, dt * 14);
-          orb.handY += (closestPalm.y - orb.handY) * Math.min(1, dt * 14);
-
-          // Stronger pulse as hand comes closer inside the zone; 0 outside pulseRange
-          const normProx = 1 - Math.max(0, Math.min(1, (closestPalm.dist - orb.radius * 0.85) / (pulseRange - orb.radius * 0.85)));
-          const targetStrength = Math.pow(normProx, 0.8);
-          orb.pulseStrength += (targetStrength - orb.pulseStrength) * Math.min(1, dt * 8);
-        } else {
-          // Hand moved away -> smoothly settle back into a normal sphere
-          orb.pulseStrength += (0 - orb.pulseStrength) * Math.min(1, dt * 4.5);
-          if (orb.pulseStrength < 0.005) orb.pulseStrength = 0;
+        // Smoothly decay any pulse source that left activeZoneR or disappeared
+        let maxPulse = 0;
+        for (const [id, ps] of pulseSources.entries()) {
+          if (!activeIds.has(id)) {
+            ps.strength += (0 - ps.strength) * Math.min(1, dt * 6.5);
+            if (ps.strength < 0.008) {
+              pulseSources.delete(id);
+              continue;
+            }
+          }
+          if (ps.strength > maxPulse) maxPulse = ps.strength;
         }
+        orb.totalPulse = maxPulse;
 
-        // 3. Direct 1:1 Pan & Spin Control
+        // 3. Strict Zone-Gated Spinning (index tip must be inside activeZoneR)
         let activelySpinning = false;
         const canSpin = !anyBrake && now > orb.postBrakeUntil;
 
         if (canSpin) {
+          // Pick fastest-moving index finger inside activeZoneR so 2 hands don't fight
+          let bestMover = null;
+          let bestStep = 1.8;
+
           for (const actor of hands) {
             if (!actor.unprocessedMove) continue;
             actor.unprocessedMove = false;
-            if (actor.isPinching || actor.rawPinch) continue;
+            if (actor.isPinching || actor.rawPinch || !actor.indexVisible) continue;
 
-            const stepDist = Math.hypot(actor.moveDx, actor.moveDy);
-            if (stepDist > 1.8) {
-              activelySpinning = true;
-              orb.lastInteractAt = now;
+            const distToCenter = Math.hypot(actor.x - cx, actor.y - cy);
+            if (distToCenter >= orb.activeZoneR) continue; // Outside zone -> ignore completely!
 
-              const angY = actor.moveDx * sensGain;
-              const angX = -actor.moveDy * sensGain;
-              const qY = qFromAxisAngle(0, 1, 0, angY);
-              const qX = qFromAxisAngle(1, 0, 0, angX);
-              orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
-
-              orb.spinVelX = orb.spinVelX * 0.45 + (angX / actor.moveDt) * 0.55;
-              orb.spinVelY = orb.spinVelY * 0.45 + (angY / actor.moveDt) * 0.55;
+            const stepDist = Math.hypot(actor.idxDx, actor.idxDy);
+            if (stepDist > bestStep) {
+              bestStep = stepDist;
+              bestMover = actor;
             }
           }
 
+          if (bestMover) {
+            activelySpinning = true;
+            const angY = bestMover.idxDx * sensGain;
+            const angX = -bestMover.idxDy * sensGain;
+            const qY = qFromAxisAngle(0, 1, 0, angY);
+            const qX = qFromAxisAngle(1, 0, 0, angX);
+            orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
+
+            orb.spinVelX = orb.spinVelX * 0.45 + (angX / bestMover.moveDt) * 0.55;
+            orb.spinVelY = orb.spinVelY * 0.45 + (angY / bestMover.moveDt) * 0.55;
+          }
+
+          // Touch 1-finger spin inside active zone
           if (activeTouches.size === 1) {
             const t = activeTouches.values().next().value;
             if (t.moved && Math.hypot(t.dx, t.dy) > 0.5) {
-              activelySpinning = true;
-              orb.lastInteractAt = now;
-              const angY = t.dx * sensGain * 0.9;
-              const angX = -t.dy * sensGain * 0.9;
-              const qY = qFromAxisAngle(0, 1, 0, angY);
-              const qX = qFromAxisAngle(1, 0, 0, angX);
-              orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
-              orb.spinVelX = orb.spinVelX * 0.4 + (angX / t.dt) * 0.6;
-              orb.spinVelY = orb.spinVelY * 0.4 + (angY / t.dt) * 0.6;
+              const dTouch = Math.hypot(t.x - cx, t.y - cy);
+              if (dTouch < orb.activeZoneR) {
+                activelySpinning = true;
+                const angY = t.dx * sensGain * 0.9;
+                const angX = -t.dy * sensGain * 0.9;
+                const qY = qFromAxisAngle(0, 1, 0, angY);
+                const qX = qFromAxisAngle(1, 0, 0, angX);
+                orb.quat = qNorm(qMul(qX, qMul(qY, orb.quat)));
+                orb.spinVelX = orb.spinVelX * 0.4 + (angX / t.dt) * 0.6;
+                orb.spinVelY = orb.spinVelY * 0.4 + (angY / t.dt) * 0.6;
+              }
               t.dx = 0; t.dy = 0; t.moved = false;
             }
           }
@@ -1240,7 +1276,7 @@
           for (const t of activeTouches.values()) { t.dx = 0; t.dy = 0; t.moved = false; }
         }
 
-        // 4. Rotational Inertia or Instant Pinch Brake
+        // 4. Rotational Inertia (coasts smoothly to complete stillness — NO passive idle spin)
         if (anyBrake) {
           orb.spinVelX = 0;
           orb.spinVelY = 0;
@@ -1250,29 +1286,26 @@
 
           if (!activelySpinning) {
             const spinMag = Math.hypot(orb.spinVelX, orb.spinVelY);
-            if (spinMag > 0.002) {
+            if (spinMag > 0.004) {
               const qStep = qFromAxisAngle(orb.spinVelX, orb.spinVelY, 0, spinMag * dt);
               orb.quat = qNorm(qMul(qStep, orb.quat));
+            } else {
+              orb.spinVelX = 0;
+              orb.spinVelY = 0;
             }
           }
 
-          const damp = Math.pow(0.32, dt);
+          const damp = Math.pow(0.30, dt);
           orb.spinVelX *= damp;
           orb.spinVelY *= damp;
-
-          const idleTime = (now - orb.lastInteractAt) / 1000;
-          if (!closestPalm && idleTime > 2.2) {
-            orb.spinVelY += (0.20 - orb.spinVelY) * Math.min(1, dt * 1.2);
-            orb.spinVelX *= Math.pow(0.2, dt);
-          }
         }
 
         orb.brakeFlash = Math.max(0, orb.brakeFlash - dt * 2.8);
 
         const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
         if (anyBrake) statePill.textContent = 'LOCKED';
-        else if (orb.pulseStrength > 0.15) statePill.textContent = 'PULSING';
-        else if (activelySpinning || speedMag > 0.55) statePill.textContent = 'SPINNING';
+        else if (activelySpinning || speedMag > 0.45) statePill.textContent = 'SPINNING';
+        else if (orb.totalPulse > 0.12) statePill.textContent = activeIds.size >= 2 ? 'DUAL PULSE' : 'PULSING';
         else statePill.textContent = 'IDLE';
       }
 
@@ -1299,16 +1332,17 @@
           ctx.drawImage(video, tr.offsetX, tr.offsetY, tr.drawW, tr.drawH);
           ctx.restore();
 
-          const grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, Math.max(cw, ch) * 0.78);
-          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.pulseStrength * 0.14));
-          grad.addColorStop(0.55, 'rgba(3, 8, 22, 0.62)');
-          grad.addColorStop(1, 'rgba(2, 4, 12, 0.90)');
+          // Align the lit center vignette to the active zone boundary
+          const grad = ctx.createRadialGradient(cx, cy, orb.radius * 0.4, cx, cy, orb.activeZoneR * 1.45);
+          grad.addColorStop(0, rgba(th.pRgb, 0.14 + orb.totalPulse * 0.14));
+          grad.addColorStop(0.65, 'rgba(3, 8, 22, 0.58)');
+          grad.addColorStop(1, 'rgba(2, 4, 12, 0.92)');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, cw, ch);
         } else {
-          const grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, Math.max(cw, ch) * 0.75);
-          grad.addColorStop(0, rgba(th.pRgb, 0.18 + orb.pulseStrength * 0.12));
-          grad.addColorStop(0.55, '#060f24');
+          const grad = ctx.createRadialGradient(cx, cy, orb.radius * 0.4, cx, cy, orb.activeZoneR * 1.45);
+          grad.addColorStop(0, rgba(th.pRgb, 0.18 + orb.totalPulse * 0.12));
+          grad.addColorStop(0.65, '#060f24');
           grad.addColorStop(1, '#02040d');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, cw, ch);
@@ -1320,41 +1354,44 @@
         const cx = cw * 0.5;
         const cy = ch * 0.5;
         const t = now * 0.001;
-        const pStr = orb.pulseStrength;
-        const breath = Math.sin(t * (2.2 + pStr * 3.5)) * (0.02 + pStr * 0.03);
+        const pTotal = orb.totalPulse;
+        const breath = Math.sin(t * (2.2 + pTotal * 3.5)) * (0.018 + pTotal * 0.025);
         const rBase = orb.radius * (1 + breath) * (orb.braked ? 0.95 : 1);
         const fov = 480;
+
+        const pulses = Array.from(pulseSources.values());
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
         // 1. Soft atmospheric halo around sphere
-        const auraR = rBase * (1.85 + pStr * 0.45);
+        const auraR = rBase * (1.85 + pTotal * 0.45);
         const aura = ctx.createRadialGradient(cx, cy, rBase * 0.1, cx, cy, auraR);
-        aura.addColorStop(0, rgba(th.pRgb, 0.30 + pStr * 0.18));
-        aura.addColorStop(0.45, rgba(th.sRgb, 0.12 + pStr * 0.12));
+        aura.addColorStop(0, rgba(th.pRgb, 0.30 + pTotal * 0.18));
+        aura.addColorStop(0.45, rgba(th.sRgb, 0.12 + pTotal * 0.12));
         aura.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = aura;
         ctx.beginPath();
         ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 2. Subtle pulsing energy aura on the user's palm when in range (no beam!)
-        if (pStr > 0.05) {
-          const handPulse = 0.75 + 0.25 * Math.sin(t * 7.5);
-          const handGlowR = (28 + pStr * 34) * handPulse;
-          const handGrad = ctx.createRadialGradient(orb.handX, orb.handY, 2, orb.handX, orb.handY, handGlowR);
-          handGrad.addColorStop(0, rgba(th.pRgb, 0.32 * pStr * handPulse));
-          handGrad.addColorStop(0.55, rgba(th.sRgb, 0.14 * pStr));
-          handGrad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = handGrad;
+        // 2. Subtle pulsing energy aura on each active index tip inside the zone
+        for (const ps of pulses) {
+          if (ps.strength < 0.04) continue;
+          const tipPulse = 0.78 + 0.22 * Math.sin(t * 7.8);
+          const tipGlowR = (20 + ps.strength * 26) * tipPulse;
+          const tipGrad = ctx.createRadialGradient(ps.x, ps.y, 2, ps.x, ps.y, tipGlowR);
+          tipGrad.addColorStop(0, rgba(th.pRgb, 0.36 * ps.strength * tipPulse));
+          tipGrad.addColorStop(0.55, rgba(th.sRgb, 0.15 * ps.strength));
+          tipGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = tipGrad;
           ctx.beginPath();
-          ctx.arc(orb.handX, orb.handY, handGlowR, 0, Math.PI * 2);
+          ctx.arc(ps.x, ps.y, tipGlowR, 0, Math.PI * 2);
           ctx.fill();
         }
 
         // 3. Luminous core inside the single sphere
-        const coreR = rBase * (0.48 + Math.sin(t * 4.2) * 0.03 + pStr * 0.08);
+        const coreR = rBase * (0.48 + Math.sin(t * 4.0) * 0.03 + pTotal * 0.08);
         const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR);
         coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
         coreGrad.addColorStop(0.32, rgba(th.pRgb, 0.72));
@@ -1365,21 +1402,22 @@
         ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
         ctx.fill();
 
-        // 4. Single Geodesic Sphere with localized magnetic bulge & pulse toward the whole hand
-        const pulseWave = 0.65 + 0.35 * Math.sin(t * 8.0);
+        // 4. Single Geodesic Sphere with multi-index magnetic bulge & pulse
+        const pulseWave = 0.68 + 0.32 * Math.sin(t * 8.2);
         const projected = mainShell.verts.map(([vx, vy, vz]) => {
           const [rx, ry, rz] = qRotateVec(orb.quat, vx, vy, vz);
-          let radScale = 1 + 0.02 * Math.sin(vx * 4 + t * 2.4) * Math.cos(vy * 4 - t * 1.9);
+          let radScale = 1 + 0.015 * Math.sin(vx * 4 + t * 2.2) * Math.cos(vy * 4 - t * 1.8);
           let localCharge = 0;
 
-          if (pStr > 0.01) {
-            // Wide cone facing the user's palm so the whole facing area charges & bulges
-            const dot = rx * orb.pullDirX + ry * orb.pullDirY + rz * 0.2;
-            if (dot > 0.15) {
-              const cone = Math.pow((dot - 0.15) / 0.85, 1.75);
+          // Sum deformation from every active index finger (1 or both sides!)
+          for (const ps of pulses) {
+            if (ps.strength < 0.01) continue;
+            const dot = rx * ps.dirX + ry * ps.dirY + rz * 0.18;
+            if (dot > 0.18) {
+              const cone = Math.pow((dot - 0.18) / 0.82, 1.85);
               const ripple = 1 + 0.18 * Math.sin(dot * 10 - t * 9.5);
-              radScale += cone * pStr * 0.42 * pulseWave * ripple;
-              localCharge = Math.min(1, cone * pStr * 1.25);
+              radScale += cone * ps.strength * 0.44 * pulseWave * ripple;
+              localCharge = Math.min(1, localCharge + cone * ps.strength * 1.25);
             }
           }
 
@@ -1429,7 +1467,7 @@
           ctx.fill();
         }
 
-        // 5. Pinch-Brake flash ring (only appears while actively pinching to stop)
+        // 5. Pinch-Brake flash ring
         if (orb.braked || orb.brakeFlash > 0.02) {
           const a = Math.max(orb.braked ? 0.85 : 0, orb.brakeFlash);
           ctx.beginPath();
@@ -1576,8 +1614,8 @@
         modeTouchBtn.classList.toggle('active', !isHand);
         modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
         bottomHint.textContent = isHand
-          ? 'Bring hand close to pulse • Move hand to spin • Pinch to stop'
-          : 'Drag to spin • 2-finger tap to stop';
+          ? 'Index finger(s) near orb to pulse & spin • Pinch to stop'
+          : 'Drag inside zone to spin • 2-finger tap to stop';
         saveSettings();
 
         if (isHand) startCamera();
