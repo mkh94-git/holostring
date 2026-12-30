@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v6</title>
+  <title>HoloHub — Living Orb v7</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -154,27 +154,27 @@
   </div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div class="version-tag">ORB v6</div>
+  <div class="version-tag">ORB v7</div>
 
   <script>
     (() => {
-      // ---------- THEMES & SETTINGS ----------
+      // ---------- 3 SELECTABLE THEMES & SETTINGS ----------
       const STORAGE_KEY = 'holohub_settings';
       const THEMES = [
-        { key: 'cyan',    name: 'CYBER CYAN',     primary: '#22d3ee', secondary: '#38bdf8', pRgb: [34, 211, 238],  sRgb: [56, 189, 248] },
-        { key: 'jarvis',  name: 'JARVIS GOLD',    primary: '#f59e0b', secondary: '#fde047', pRgb: [245, 158, 11],  sRgb: [253, 224, 71] },
-        { key: 'emerald', name: 'MATRIX EMERALD', primary: '#10b981', secondary: '#22d3ee', pRgb: [16, 185, 129],  sRgb: [34, 211, 238] },
-        { key: 'synth',   name: 'SYNTHWAVE',      primary: '#c084fc', secondary: '#f472b6', pRgb: [192, 132, 252], sRgb: [244, 114, 182] },
-        { key: 'crimson', name: 'CORE CRIMSON',   primary: '#f43f5e', secondary: '#fb923c', pRgb: [244, 63, 94],   sRgb: [251, 146, 60] }
+        { key: 'cyan',   name: 'CYBER CYAN',  primary: '#22d3ee', secondary: '#38bdf8', pRgb: [34, 211, 238],  sRgb: [56, 189, 248] },
+        { key: 'gold',   name: 'JARVIS GOLD', primary: '#f59e0b', secondary: '#fde047', pRgb: [245, 158, 11],  sRgb: [253, 224, 71] },
+        { key: 'violet', name: 'NEON VIOLET', primary: '#c084fc', secondary: '#f472b6', pRgb: [192, 132, 252], sRgb: [244, 114, 182] }
       ];
 
       function loadSettings() {
-        const defaults = { volume: 75, savedVolume: 75, facingMode: 'user', spinSensitivity: 6, themeIdx: 0, voidMode: false };
+        const defaults = { volume: 75, facingMode: 'user', spinSensitivity: 6, themeIdx: 0 };
         try { return { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') }; }
         catch (_) { return defaults; }
       }
       const settings = loadSettings();
-      if (typeof settings.themeIdx !== 'number' || !THEMES[settings.themeIdx]) settings.themeIdx = 0;
+      if (typeof settings.themeIdx !== 'number' || settings.themeIdx < 0 || settings.themeIdx >= THEMES.length) {
+        settings.themeIdx = 0;
+      }
 
       function saveSettings() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (_) {}
@@ -248,10 +248,15 @@
           'CAROUSEL UNLOCKED — SHIFTING MATRIX',
           'SPINNING COMMAND WHEEL...'
         ],
+        tbc: [
+          'TO BE CONTINUED — SLOT RESERVED FOR NOW',
+          'TO BE CONTINUED — FUTURE MODULE PENDING',
+          'TO BE CONTINUED — NOTHING LINKED HERE YET'
+        ],
         settingsEnter: [
-          'AUDIO DECK ONLINE — PINCH KNOB TO SLIDE VOLUME',
-          'CALIBRATION MATRIX READY — PINCH & DRAG LEVEL',
-          'ACOUSTIC CONTROLS LIVE — GRAB KNOB WITH PINCH'
+          'SETTINGS ONLINE — PINCH VOLUME OR PICK A COLOUR',
+          'CALIBRATION MATRIX READY — ADJUST VOLUME & THEME',
+          'SYSTEM DECK LIVE — PINCH TO SLIDE OR SELECT'
         ],
         volNudge: [
           'PINCH THE VOLUME KNOB TO GRAB & SLIDE',
@@ -436,26 +441,27 @@
       const mainShell = buildIcosphere(2);
       const miniShell = buildIcosphere(1);
 
-      // ---------- NAVIGATION, WHEEL & VOLUME GRAB STATE ----------
+      // ---------- NAVIGATION, WHEEL & SETTINGS STATE ----------
       const HOLD_DURATION_MS = 1300;
       let cw = window.innerWidth;
       let ch = window.innerHeight;
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+      // Clean wheel: Home Orb, Settings Cog, and blank TBC slots
       const WHEEL_ITEMS = [
         { id: 'wheel_home',     type: 'orb',      label: 'HOME ORB' },
         { id: 'wheel_settings', type: 'settings', label: 'SETTINGS' },
-        { id: 'wheel_theme',    type: 'theme',    label: 'NEXT THEME' },
-        { id: 'wheel_vision',   type: 'vision',   label: 'OPTICAL MODE' },
-        { id: 'wheel_mute',     type: 'mute',     label: 'AUDIO TOGGLE' }
+        { id: 'wheel_tbc_1',    type: 'tbc',      label: 'TBC SLOT' },
+        { id: 'wheel_tbc_2',    type: 'tbc',      label: 'TBC SLOT' },
+        { id: 'wheel_tbc_3',    type: 'tbc',      label: 'TBC SLOT' }
       ];
 
       const wheel = {
-        pos: 1.0,           // Starts centered on Settings (0=Home left, 1=Settings center, 2=Theme right)
+        pos: 1.0,           // Home (left), Settings (center), Blank TBC (right)
         vel: 0,
         lastSnappedIdx: 1,
         grabbed: false,
-        grabSource: null,   // actor.id or 'touch-...'
+        grabSource: null,
         grabX: 0,
         grabY: 0,
         lastX: 0
@@ -512,6 +518,17 @@
         }
       }
 
+      function selectTheme(idx) {
+        if (idx < 0 || idx >= THEMES.length) return;
+        settings.themeIdx = idx;
+        applyThemeCSS();
+        saveSettings();
+        nav.warpRing = 0.75;
+        playTone(440 + idx * 90, 640 + idx * 90, 0.16, 0.15, 'sine');
+        vibrate(14);
+        setTerminal(`THEME SELECTED: ${THEMES[idx].name}`);
+      }
+
       function triggerWheelAction(item) {
         nav.holdTarget = null;
         nav.holdProgress = 0;
@@ -521,36 +538,12 @@
           switchScreen('orb');
         } else if (item.id === 'wheel_settings') {
           switchScreen('settings');
-        } else if (item.id === 'wheel_theme') {
-          settings.themeIdx = (settings.themeIdx + 1) % THEMES.length;
-          applyThemeCSS();
-          saveSettings();
-          nav.warpRing = 0.85;
-          playTone(460, 740, 0.18, 0.16, 'sine');
-          vibrate([14, 20, 14]);
-          setTerminal(`THEME SHIFTED: ${getTheme().name}`);
-        } else if (item.id === 'wheel_vision') {
-          settings.voidMode = !settings.voidMode;
-          saveSettings();
-          nav.warpRing = 0.7;
-          playTone(380, settings.voidMode ? 240 : 520, 0.16, 0.14, 'triangle');
-          vibrate(18);
-          setTerminal(settings.voidMode ? 'OPTICAL MODE: DEEP VOID HOLOGRAM' : 'OPTICAL MODE: LIVE CAMERA FEED');
-        } else if (item.id === 'wheel_mute') {
-          if (settings.volume > 0) {
-            settings.savedVolume = settings.volume;
-            settings.volume = 0;
-            if (masterGain) masterGain.gain.value = 0;
-            vibrate(18);
-            setTerminal('AUDIO SYSTEM: MUTED');
-          } else {
-            settings.volume = settings.savedVolume > 0 ? settings.savedVolume : 75;
-            if (masterGain) masterGain.gain.value = settings.volume / 100;
-            playTone(340, 560, 0.15, 0.15, 'sine');
-            vibrate(18);
-            setTerminal(`AUDIO SYSTEM: RESTORED (${settings.volume}%)`);
-          }
-          saveSettings();
+        } else if (item.type === 'tbc') {
+          // Blank TBC tile: goes nowhere, shows To Be Continued prompt
+          nav.warpRing = 0.45;
+          playTone(300, 260, 0.14, 0.12, 'triangle');
+          vibrate([12, 30, 12]);
+          emitPoolMessage('tbc', 0);
         }
       }
 
@@ -571,7 +564,7 @@
 
       const pulseSources = new Map();
 
-      // ---------- HAND TRACKING (IMPROVED PALM + EDGE-SAFE PINCH) ----------
+      // ---------- HAND TRACKING (OPEN PALM + EDGE-SAFE PINCH) ----------
       const PINCH_ENTER_RATIO = 0.35;
       const PINCH_EXIT_RATIO = 0.50;
       const PINCH_ENTER_DEBOUNCE_MS = 45;
@@ -622,15 +615,14 @@
         return { x: tr.offsetX + nx * tr.drawW, y: tr.offsetY + lm.y * tr.drawH };
       }
 
-      // Upgraded Open Palm Detector: checks finger extension, straightness, and thumb spread
       function detectRawOpenPalm(lm, pinchRatio, isPinching) {
         if (isPinching || pinchRatio < 0.44) return false;
         const w = lm[0];
         const fingers = [
-          [8, 6, 5],   // index: tip, pip, mcp
-          [12, 10, 9], // middle
-          [16, 14, 13],// ring
-          [20, 18, 17] // pinky
+          [8, 6, 5],
+          [12, 10, 9],
+          [16, 14, 13],
+          [20, 18, 17]
         ];
         let extended = 0;
         for (const [tip, pip, mcp] of fingers) {
@@ -643,7 +635,6 @@
             extended++;
           }
         }
-        // Thumb opened away from pinky knuckle
         const palmWidth = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) || 0.01;
         const thumbSpread = Math.hypot(lm[4].x - lm[17].x, lm[4].y - lm[17].y) / palmWidth;
         return extended >= 4 && thumbSpread > 0.88;
@@ -722,7 +713,6 @@
           }
           if (palmPx < MIN_SCALE_VIDEO_PX) continue;
 
-          // True geometric center of palm (wrist + 4 MCP knuckles)
           let palmX, palmY;
           if (lmVisible[0] && lmVisible[5] && lmVisible[9] && lmVisible[13] && lmVisible[17]) {
             palmX = (mapped[0].x + mapped[5].x + mapped[9].x + mapped[13].x + mapped[17].x) * 0.2;
@@ -908,7 +898,7 @@
             }
           }
 
-          // Improved Open Palm detection with confirmation + flicker grace buffer
+          // Open Palm detection with confirmation + flicker grace buffer
           const rawPalm = detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch);
           if (rawPalm) {
             if (!actor.rawOpenPalm) {
@@ -935,10 +925,22 @@
         }
       }
 
-      // ---------- TOUCH INPUT (FALLBACK) ----------
+      // ---------- TOUCH INPUT ----------
       canvas.addEventListener('pointerdown', (e) => {
         ensureAudio();
         canvas.setPointerCapture(e.pointerId);
+
+        // Instant click/tap on the 3 Theme colours inside Settings
+        if (nav.screen === 'settings') {
+          const layout = getSettingsLayout();
+          for (const sw of layout.swatches) {
+            if (Math.hypot(e.clientX - sw.x, e.clientY - sw.y) <= sw.r + 12) {
+              selectTheme(sw.idx);
+              return;
+            }
+          }
+        }
+
         activeTouches.set(e.pointerId, {
           x: e.clientX, y: e.clientY,
           startX: e.clientX, startY: e.clientY,
@@ -999,11 +1001,10 @@
 
         for (let i = 0; i < n; i++) {
           let rel = ((i - wheel.pos) % n + n) % n;
-          if (rel > n * 0.5) rel -= n; // [-n/2, +n/2]
+          if (rel > n * 0.5) rel -= n;
           const absRel = Math.abs(rel);
           if (absRel > 1.65) continue;
 
-          // Smooth curved LG Wing Swivel arc with 3 prominent icons (-1, 0, +1)
           const x = cx + rel * slotStep;
           const y = cy + (rel * rel) * (baseR * 0.44);
           const scale = absRel <= 1
@@ -1013,32 +1014,40 @@
             ? (1 - absRel * 0.12)
             : Math.max(0, 1 - (absRel - 1.05) / 0.6);
 
-          visible.push({
-            ...WHEEL_ITEMS[i],
-            idx: i,
-            rel,
-            x,
-            y,
-            r: baseR * scale,
-            alpha
-          });
+          visible.push({ ...WHEEL_ITEMS[i], idx: i, rel, x, y, r: baseR * scale, alpha });
         }
 
-        // Draw outer icons first so centered hero icon renders cleanly on top
         visible.sort((a, b) => Math.abs(b.rel) - Math.abs(a.rel));
         return { cx, cy, baseR, slotStep, visible };
       }
 
       function getSettingsLayout() {
         const cx = cw * 0.5;
-        const cy = ch * 0.44;
+        const barCy = ch * 0.34;
         const barW = Math.min(cw * 0.74, 340);
-        const barH = 28;
-        const navR = Math.max(44, Math.min(cw, ch) * 0.105);
-        const navY = Math.min(ch - navR - 54, cy + 148);
-        const navGap = Math.max(navR * 2.5, 136);
+        const barH = 26;
+
+        // 3 Clickable Theme Colour Circles
+        const swY = ch * 0.54;
+        const swR = Math.max(25, Math.min(cw * 0.082, ch * 0.048, 36));
+        const swGap = Math.max(swR * 3.1, 96);
+        const swatches = THEMES.map((th, idx) => ({
+          id: `theme_${th.key}`,
+          idx,
+          theme: th,
+          x: cx + (idx - 1) * swGap,
+          y: swY,
+          r: swR
+        }));
+
+        // Bottom Return Icons (Home Orb & Menu)
+        const navR = Math.max(40, Math.min(cw * 0.11, ch * 0.088, 52));
+        const navY = Math.min(ch - navR - 46, ch * 0.77);
+        const navGap = Math.max(navR * 2.6, 134);
+
         return {
-          bar: { x: cx - barW * 0.5, y: cy - barH * 0.5, w: barW, h: barH, cy, knobR: 23 },
+          bar: { x: cx - barW * 0.5, y: barCy - barH * 0.5, w: barW, h: barH, cy: barCy, knobR: 22 },
+          swatches,
           nodes: [
             { id: 'set_home', type: 'orb',  x: cx - navGap * 0.5, y: navY, r: navR, label: 'HOME ORB' },
             { id: 'set_menu', type: 'menu', x: cx + navGap * 0.5, y: navY, r: navR, label: 'MENU' }
@@ -1046,7 +1055,7 @@
         };
       }
 
-      // ---------- HOLD MANAGER (WITH INSTANT CANCEL MESSAGE) ----------
+      // ---------- HOLD MANAGER (WITH INSTANT CANCEL CLEANUP) ----------
       function updateHold(targetId, countdownPrefix, onComplete, now) {
         if (now < nav.cooldownUntil) {
           nav.holdTarget = null;
@@ -1054,7 +1063,6 @@
           return;
         }
         if (!targetId) {
-          // If user was mid-hold and pulled away, immediately clear the stale countdown prompt!
           if (nav.holdTarget !== null) {
             nav.holdTarget = null;
             nav.holdProgress = 0;
@@ -1091,13 +1099,11 @@
         if (nav.transProgress < 1) nav.transProgress = Math.min(1, nav.transProgress + dt * 3.2);
         if (nav.warpRing > 0) nav.warpRing = Math.max(0, nav.warpRing - dt * 2.4);
 
-        // Mini-orb in Home icon spins peacefully & never reacts to hand movement
         orb.miniQuat = qNorm(qMul(qFromAxisAngle(0.18, 0.98, 0.08, dt * 0.72), orb.miniQuat));
 
         const hands = Array.from(handActors.values());
         const openPalms = hands.filter(a => a.isOpenPalm);
 
-        // Touch stationary hold fallback
         const touchHoldPts = [];
         if (openPalms.length === 0 && activeTouches.size === 1) {
           const t = activeTouches.values().next().value;
@@ -1118,7 +1124,6 @@
 
           const sensGain = 0.0075 + settings.spinSensitivity * 0.0022;
 
-          // 1. Pinch-brake
           let anyBrake = activeTouches.size >= 2;
           for (const actor of hands) {
             if (actor.isPinching) {
@@ -1136,7 +1141,6 @@
           }
           orb.braked = anyBrake;
 
-          // 2. Dual-index proximity pulses inside activeZoneR
           const activeIds = new Set();
           if (!palmInCore) {
             for (const actor of hands) {
@@ -1179,7 +1183,6 @@
           }
           orb.totalPulse = maxPulse;
 
-          // 3. Zone-gated spinning
           let activelySpinning = false;
           const canSpin = !anyBrake && !palmInCore && now > orb.postBrakeUntil;
 
@@ -1223,7 +1226,6 @@
             for (const t of activeTouches.values()) { t.dx = 0; t.dy = 0; t.moved = false; }
           }
 
-          // 4. Inertia (no passive idle spin)
           if (anyBrake) {
             orb.spinVelX = 0;
             orb.spinVelY = 0;
@@ -1246,7 +1248,6 @@
 
           orb.brakeFlash = Math.max(0, orb.brakeFlash - dt * 2.8);
 
-          // Live Terminal Feedback on Orb Screen
           if (!palmInCore && cameraReady) {
             const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
             if (anyBrake) {
@@ -1271,15 +1272,11 @@
         else if (nav.screen === 'menu') {
           const geom = getWheelGeometry();
 
-          // 1. Check Pinch-to-Move Wheel (hand pinch or touch drag)
           let activeGrabber = null;
-
           if (wheel.grabbed && wheel.grabSource) {
             if (wheel.grabSource.startsWith('hand-')) {
               const actor = handActors.get(wheel.grabSource);
-              if (actor && actor.isPinching) {
-                activeGrabber = { x: actor.pinchX, y: actor.pinchY };
-              }
+              if (actor && actor.isPinching) activeGrabber = { x: actor.pinchX, y: actor.pinchY };
             } else if (wheel.grabSource.startsWith('touch-')) {
               const pid = Number(wheel.grabSource.slice(6));
               const t = activeTouches.get(pid);
@@ -1292,11 +1289,9 @@
           }
 
           if (!wheel.grabbed && now > nav.cooldownUntil) {
-            // Try grabbing with a pinching hand near any visible icon or wheel arc
             for (const actor of hands) {
               if (!actor.isPinching) continue;
-              const inBand = Math.abs(actor.pinchY - geom.cy) <= geom.baseR * 2.1;
-              if (inBand) {
+              if (Math.abs(actor.pinchY - geom.cy) <= geom.baseR * 2.1) {
                 wheel.grabbed = true;
                 wheel.grabSource = actor.id;
                 wheel.grabX = actor.pinchX;
@@ -1310,7 +1305,6 @@
                 break;
               }
             }
-            // Touch drag fallback
             if (!wheel.grabbed && activeTouches.size === 1) {
               const [pid, t] = activeTouches.entries().next().value;
               if (t.moved && Math.abs(t.y - geom.cy) <= geom.baseR * 2.2) {
@@ -1331,13 +1325,11 @@
             wheel.grabX = activeGrabber.x;
             wheel.grabY = activeGrabber.y;
 
-            // Responsive gain so a smooth pinch-drag easily shifts 1, 2, or 3 slots
             const slotDelta = -dx / (geom.slotStep * 0.68);
             wheel.pos += slotDelta;
             wheel.vel = wheel.vel * 0.45 + (slotDelta / Math.max(0.012, dt)) * 0.55;
             wheel.vel = Math.max(-14, Math.min(14, wheel.vel));
           } else {
-            // Coast with inertia, then magnetically snap to nearest icon slot
             if (Math.abs(wheel.vel) > 0.12) {
               wheel.pos += wheel.vel * dt;
               wheel.vel *= Math.pow(0.09, dt);
@@ -1349,18 +1341,17 @@
             }
           }
 
-          // Click feedback + terminal announcement whenever centered icon changes
           const snappedIdx = wrapIndex(Math.round(wheel.pos), WHEEL_ITEMS.length);
           if (snappedIdx !== wheel.lastSnappedIdx) {
             wheel.lastSnappedIdx = snappedIdx;
             playTone(540, 660, 0.04, 0.07, 'triangle');
             vibrate(8);
             if (!nav.holdTarget) {
-              setTerminal(`CENTERED NODE: ${WHEEL_ITEMS[snappedIdx].label}`);
+              const item = WHEEL_ITEMS[snappedIdx];
+              setTerminal(item.type === 'tbc' ? 'CENTERED NODE: TO BE CONTINUED' : `CENTERED NODE: ${item.label}`);
             }
           }
 
-          // 2. Open-palm 1.3s hold to select any visible icon (disabled while actively pinching wheel)
           if (!wheel.grabbed && Math.abs(wheel.vel) < 1.2) {
             let hitNode = null;
             for (const node of geom.visible) {
@@ -1375,7 +1366,7 @@
                 ? 'GOING HOME IN'
                 : hitNode.id === 'wheel_settings'
                   ? 'OPENING SETTINGS IN'
-                  : `ACTIVATING ${hitNode.label} IN`;
+                  : 'CHECKING TBC SLOT IN';
               updateHold(hitNode.id, prefix, () => triggerWheelAction(hitNode), now);
             } else {
               updateHold(null, '', null, now);
@@ -1387,7 +1378,7 @@
           for (const actor of hands) actor.wasPinching = actor.isPinching;
         }
 
-        // ===== SCREEN 3: SETTINGS (PINCH-TO-DRAG VOLUME SCROLLER) =====
+        // ===== SCREEN 3: SETTINGS (PINCH VOLUME + 3 THEME COLOURS) =====
         else if (nav.screen === 'settings') {
           const layout = getSettingsLayout();
           const b = layout.bar;
@@ -1399,9 +1390,7 @@
           if (volGrab.active && volGrab.source) {
             if (volGrab.source.startsWith('hand-')) {
               const actor = handActors.get(volGrab.source);
-              if (actor && actor.isPinching) {
-                activeVolPtr = { x: actor.pinchX, y: actor.pinchY };
-              }
+              if (actor && actor.isPinching) activeVolPtr = { x: actor.pinchX, y: actor.pinchY };
             } else if (volGrab.source.startsWith('touch-')) {
               const pid = Number(volGrab.source.slice(6));
               const t = activeTouches.get(pid);
@@ -1419,8 +1408,8 @@
           if (!volGrab.active && now > nav.cooldownUntil) {
             for (const actor of hands) {
               if (!actor.isPinching) continue;
-              const nearKnob = Math.hypot(actor.pinchX - knobX, actor.pinchY - b.cy) <= 64;
-              const nearBar = actor.pinchX >= b.x - 34 && actor.pinchX <= b.x + b.w + 34 && Math.abs(actor.pinchY - b.cy) <= 68;
+              const nearKnob = Math.hypot(actor.pinchX - knobX, actor.pinchY - b.cy) <= 58;
+              const nearBar = actor.pinchX >= b.x - 32 && actor.pinchX <= b.x + b.w + 32 && Math.abs(actor.pinchY - b.cy) <= 54;
               if (nearKnob || nearBar) {
                 volGrab.active = true;
                 volGrab.source = actor.id;
@@ -1430,10 +1419,9 @@
                 break;
               }
             }
-            // Touch fallback on volume bar
             if (!volGrab.active && activeTouches.size === 1) {
               const [pid, t] = activeTouches.entries().next().value;
-              const nearBar = t.x >= b.x - 28 && t.x <= b.x + b.w + 28 && Math.abs(t.y - b.cy) <= 56;
+              const nearBar = t.x >= b.x - 28 && t.x <= b.x + b.w + 28 && Math.abs(t.y - b.cy) <= 48;
               if (nearBar && t.moved) {
                 volGrab.active = true;
                 volGrab.source = `touch-${pid}`;
@@ -1457,11 +1445,26 @@
             }
             setTerminal(pct === 0 ? 'PINCH LOCKED — AUDIO MUTED' : `PINCH LOCKED — VOLUME ${pct}%`);
           } else {
-            // Friendly terminal nudge if finger hovers bar without pinching
+            // 2. Quick Pinch-Click on any of the 3 Theme Colour Circles
+            if (now > nav.cooldownUntil) {
+              for (const actor of hands) {
+                if (actor.isPinching && !actor.wasPinching) {
+                  for (const sw of layout.swatches) {
+                    if (Math.hypot(actor.pinchX - sw.x, actor.pinchY - sw.y) <= sw.r + 22) {
+                      selectTheme(sw.idx);
+                      nav.cooldownUntil = now + 350;
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+
+            // Friendly nudge if hovering volume bar without pinching
             if (!nav.holdTarget && now - volGrab.lastNudgeAt > 4500) {
               for (const actor of hands) {
                 if (actor.indexVisible && !actor.isOpenPalm && !actor.isPinching) {
-                  if (actor.x >= b.x - 20 && actor.x <= b.x + b.w + 20 && Math.abs(actor.y - b.cy) <= 44) {
+                  if (actor.x >= b.x - 20 && actor.x <= b.x + b.w + 20 && Math.abs(actor.y - b.cy) <= 40) {
                     volGrab.lastNudgeAt = now;
                     emitPoolMessage('volNudge', 0);
                     break;
@@ -1471,16 +1474,32 @@
             }
           }
 
-          // 2. Open-palm 1.3s hold on Home Orb or Menu return icon
+          // 3. Open-Palm 1.3s hold on either Theme Colours or Home/Menu return icons
           if (!volGrab.active) {
-            let hitNode = null;
-            for (const node of layout.nodes) {
-              if (palmPoints.some(p => Math.hypot(p.x - node.x, p.y - node.y) <= node.r * 1.15)) {
-                hitNode = node;
+            let hitSwatch = null;
+            for (const sw of layout.swatches) {
+              if (palmPoints.some(p => Math.hypot(p.x - sw.x, p.y - sw.y) <= sw.r * 1.25)) {
+                hitSwatch = sw;
                 break;
               }
             }
-            if (hitNode) {
+
+            let hitNode = null;
+            if (!hitSwatch) {
+              for (const node of layout.nodes) {
+                if (palmPoints.some(p => Math.hypot(p.x - node.x, p.y - node.y) <= node.r * 1.15)) {
+                  hitNode = node;
+                  break;
+                }
+              }
+            }
+
+            if (hitSwatch) {
+              updateHold(hitSwatch.id, `APPLYING ${hitSwatch.theme.name} IN`, () => {
+                selectTheme(hitSwatch.idx);
+                nav.cooldownUntil = performance.now() + 650;
+              }, now);
+            } else if (hitNode) {
               const prefix = hitNode.id === 'set_home' ? 'GOING HOME IN' : 'RETURNING TO MENU IN';
               const dest = hitNode.id === 'set_home' ? 'orb' : 'menu';
               updateHold(hitNode.id, prefix, () => switchScreen(dest), now);
@@ -1515,7 +1534,7 @@
         ctx.fillStyle = '#030611';
         ctx.fillRect(0, 0, cw, ch);
 
-        if (!settings.voidMode && cameraReady && video.readyState >= 2) {
+        if (cameraReady && video.readyState >= 2) {
           const tr = getVideoTransform();
           ctx.save();
           if (settings.facingMode === 'user') {
@@ -1617,76 +1636,7 @@
         ctx.restore();
       }
 
-      // Holographic Theme Prism icon
-      function drawThemeIcon(x, y, radius, now, alpha) {
-        const th = getTheme();
-        const r = radius * 0.42;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(Math.sin(now * 0.0012) * 0.2);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineWidth = 2.2;
-        ctx.shadowColor = th.primary;
-        ctx.shadowBlur = 12;
-
-        // Diamond prism + 3 orbiting spectrum dots
-        ctx.strokeStyle = rgba(th.pRgb, 0.92 * alpha);
-        ctx.fillStyle = rgba(th.sRgb, 0.18 * alpha);
-        ctx.beginPath();
-        ctx.moveTo(0, -r);
-        ctx.lineTo(r * 0.82, 0);
-        ctx.lineTo(0, r);
-        ctx.lineTo(-r * 0.82, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        const dots = ['#22d3ee', '#f59e0b', '#c084fc'];
-        for (let i = 0; i < 3; i++) {
-          const a = now * 0.0015 + (i * Math.PI * 2) / 3;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * r * 0.46, Math.sin(a) * r * 0.46, 3.6, 0, Math.PI * 2);
-          ctx.fillStyle = dots[i];
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      // Holographic Optical Eye / Aperture icon
-      function drawVisionIcon(x, y, radius, alpha) {
-        const th = getTheme();
-        const w = radius * 0.48;
-        const h = radius * 0.30;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = rgba(th.pRgb, 0.92 * alpha);
-        ctx.fillStyle = rgba(th.pRgb, (settings.voidMode ? 0.08 : 0.22) * alpha);
-        ctx.lineWidth = 2.2;
-        ctx.shadowColor = th.primary;
-        ctx.shadowBlur = 12;
-
-        ctx.beginPath();
-        ctx.moveTo(x - w, y);
-        ctx.quadraticCurveTo(x, y - h * 1.45, x + w, y);
-        ctx.quadraticCurveTo(x, y + h * 1.45, x - w, y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(x, y, radius * 0.16, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (settings.voidMode) {
-          ctx.beginPath();
-          ctx.moveTo(x - w * 0.7, y + h * 0.9);
-          ctx.lineTo(x + w * 0.7, y - h * 0.9);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Holographic Speaker / Mute icon
+      // Speaker icon for Settings Volume
       function drawSpeakerIcon(x, y, radius, alpha) {
         const th = getTheme();
         const s = radius * 0.022;
@@ -1753,7 +1703,7 @@
         ctx.restore();
       }
 
-      // Circular Holographic Tile (strictly icon-only, zero text)
+      // Circular Holographic Tile (strictly icon-only; TBC tiles stay cleanly blank inside)
       function drawHoloTile(node, now, screenAlpha, isHero = false) {
         const th = getTheme();
         const alpha = (node.alpha ?? 1) * screenAlpha;
@@ -1762,21 +1712,24 @@
         const isHeld = nav.holdTarget === node.id;
         const prog = isHeld ? nav.holdProgress : 0;
         const r = node.r * (1 + prog * 0.10);
+        const isBlank = node.type === 'tbc';
 
         ctx.save();
         const bgGrad = ctx.createRadialGradient(node.x, node.y, r * 0.1, node.x, node.y, r);
-        bgGrad.addColorStop(0, rgba(th.pRgb, (isHero ? 0.20 : 0.12) * alpha + prog * 0.18 * alpha));
-        bgGrad.addColorStop(1, `rgba(6, 14, 34, ${0.74 * alpha})`);
+        bgGrad.addColorStop(0, rgba(th.pRgb, (isBlank ? 0.06 : isHero ? 0.20 : 0.12) * alpha + prog * 0.18 * alpha));
+        bgGrad.addColorStop(1, `rgba(6, 14, 34, ${0.72 * alpha})`);
         ctx.fillStyle = bgGrad;
         ctx.beginPath();
         ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
         ctx.fill();
 
+        if (isBlank) ctx.setLineDash([8, 6]);
         ctx.strokeStyle = isHero
-          ? rgba(th.pRgb, (0.72 + prog * 0.28) * alpha)
-          : rgba(th.pRgb, (0.36 + prog * 0.55) * alpha);
-        ctx.lineWidth = isHeld ? 2.8 : (isHero ? 2.2 : 1.4);
+          ? rgba(th.pRgb, (0.68 + prog * 0.30) * alpha)
+          : rgba(th.pRgb, (0.34 + prog * 0.55) * alpha);
+        ctx.lineWidth = isHeld ? 2.8 : (isHero ? 2.1 : 1.4);
         ctx.stroke();
+        ctx.setLineDash([]);
 
         // Outer 1.3s hold charge ring
         if (prog > 0.01) {
@@ -1793,10 +1746,8 @@
 
         if (node.type === 'orb') drawMiniOrbIcon(node.x, node.y, r, alpha);
         else if (node.type === 'settings') drawCogIcon(node.x, node.y, r, now, alpha);
-        else if (node.type === 'theme') drawThemeIcon(node.x, node.y, r, now, alpha);
-        else if (node.type === 'vision') drawVisionIcon(node.x, node.y, r, alpha);
-        else if (node.type === 'mute') drawSpeakerIcon(node.x, node.y, r, alpha);
         else if (node.type === 'menu') drawMenuGridIcon(node.x, node.y, r, alpha);
+        // 'tbc' intentionally draws nothing inside — blank reserved slot
       }
 
       // ===== DRAW ORB SCREEN =====
@@ -1904,7 +1855,6 @@
           ctx.fill();
         }
 
-        // Open-Palm Core Hold Charge Ring
         if (nav.holdTarget === 'core_menu' && nav.holdProgress > 0.01) {
           const ringR = rBase * 1.24;
           ctx.beginPath();
@@ -1935,7 +1885,6 @@
         const th = getTheme();
         const geom = getWheelGeometry();
 
-        // Holographic swivel wheel track arc
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const arcR = Math.min(cw, ch) * 0.68;
@@ -1945,7 +1894,6 @@
         ctx.lineWidth = wheel.grabbed ? 3 : 1.8;
         ctx.stroke();
 
-        // Wheel slot indicator dots underneath (purely visual, no text)
         const dotY = geom.cy + geom.baseR * 1.95;
         const dotGap = 16;
         const startX = geom.cx - ((WHEEL_ITEMS.length - 1) * dotGap) * 0.5;
@@ -1959,12 +1907,10 @@
         }
         ctx.restore();
 
-        // Draw the 3 visible icons along the wheel
         for (const node of geom.visible) {
           drawHoloTile(node, now, alpha, Math.abs(node.rel) < 0.35);
         }
 
-        // Pinch grab halo when actively dragging the wheel
         if (wheel.grabbed) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -1979,7 +1925,7 @@
         }
       }
 
-      // ===== DRAW SETTINGS SCREEN (PINCH-TO-DRAG VOLUME SCROLLER) =====
+      // ===== DRAW SETTINGS SCREEN (VOLUME + 3 COLOUR SWATCHES) =====
       function drawSettingsScreen(now, alpha) {
         const th = getTheme();
         const layout = getSettingsLayout();
@@ -1987,8 +1933,8 @@
         const pct = settings.volume / 100;
         const knobX = b.x + b.w * pct;
 
-        // Speaker icon above volume track (icon-only)
-        drawSpeakerIcon(cw * 0.5, b.cy - 68, 62, alpha);
+        // 1. Speaker icon above Volume track
+        drawSpeakerIcon(cw * 0.5, b.cy - 54, 54, alpha);
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -2001,18 +1947,16 @@
         ctx.fill();
         ctx.stroke();
 
-        // Subtle holographic tick marks along track
         for (let i = 1; i < 10; i++) {
           const tx = b.x + (b.w * i) / 10;
           ctx.beginPath();
-          ctx.moveTo(tx, b.y + 7);
-          ctx.lineTo(tx, b.y + b.h - 7);
+          ctx.moveTo(tx, b.y + 6);
+          ctx.lineTo(tx, b.y + b.h - 6);
           ctx.strokeStyle = rgba(th.pRgb, 0.22 * alpha);
           ctx.lineWidth = 1;
           ctx.stroke();
         }
 
-        // Glowing Fill
         if (pct > 0.01) {
           const fillW = Math.max(b.h, b.w * pct);
           const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
@@ -2034,7 +1978,6 @@
         ctx.shadowBlur = volGrab.active ? 24 : 18;
         ctx.fill();
 
-        // Outer pinch-lock ring when knob is grabbed
         if (volGrab.active) {
           ctx.beginPath();
           ctx.arc(knobX, b.cy, knobR + 9, 0, Math.PI * 2);
@@ -2044,7 +1987,6 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Magnetic tether from pinched fingers to knob
           ctx.beginPath();
           ctx.moveTo(volGrab.grabX, volGrab.grabY);
           ctx.lineTo(knobX, b.cy);
@@ -2052,9 +1994,50 @@
           ctx.lineWidth = 2;
           ctx.stroke();
         }
+
+        // 2. 3 Clickable Holographic Theme Colour Swatches
+        for (const sw of layout.swatches) {
+          const isSelected = settings.themeIdx === sw.idx;
+          const isHeld = nav.holdTarget === sw.id;
+          const prog = isHeld ? nav.holdProgress : 0;
+          const r = sw.r * (isSelected ? 1.12 : 1) * (1 + prog * 0.08);
+
+          // Glowing orb fill
+          const grad = ctx.createRadialGradient(sw.x - r * 0.25, sw.y - r * 0.25, r * 0.1, sw.x, sw.y, r);
+          grad.addColorStop(0, `rgba(255, 255, 255, ${(isSelected ? 0.92 : 0.65) * alpha})`);
+          grad.addColorStop(0.38, rgba(sw.theme.pRgb, 0.92 * alpha));
+          grad.addColorStop(1, rgba(sw.theme.sRgb, 0.28 * alpha));
+
+          ctx.shadowColor = sw.theme.primary;
+          ctx.shadowBlur = isSelected ? 22 : 10;
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp selection ring
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, r + (isSelected ? 6 : 2), 0, Math.PI * 2);
+          ctx.strokeStyle = isSelected
+            ? `rgba(255, 255, 255, ${0.95 * alpha})`
+            : rgba(sw.theme.pRgb, 0.55 * alpha);
+          ctx.lineWidth = isSelected ? 2.6 : 1.4;
+          ctx.stroke();
+
+          // Hold progress ring if using open palm on a colour
+          if (prog > 0.01) {
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, r + 11, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
+            ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * alpha})`;
+            ctx.lineWidth = 3.6;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
+        }
         ctx.restore();
 
-        // Return tiles (Home Orb & Menu)
+        // 3. Return tiles (Home Orb & Menu)
         for (const node of layout.nodes) {
           drawHoloTile(node, now, alpha, false);
         }
@@ -2090,7 +2073,6 @@
           }
           ctx.stroke();
 
-          // Crisp glowing palm reticle when open palm is locked in
           if (actor.isOpenPalm) {
             ctx.beginPath();
             ctx.arc(actor.palmX, actor.palmY, 15, 0, Math.PI * 2);
@@ -2103,7 +2085,6 @@
             ctx.fill();
           }
 
-          // Pinch reticle when pinching
           if (actor.isPinching && actor.indexVisible && actor.thumbVisible) {
             ctx.beginPath();
             ctx.arc(actor.pinchX, actor.pinchY, 16, 0, Math.PI * 2);
@@ -2112,7 +2093,6 @@
             ctx.stroke();
           }
 
-          // Clean glowing dots (zero text letters)
           if (actor.indexVisible) {
             ctx.beginPath();
             ctx.arc(actor.x, actor.y, 7, 0, Math.PI * 2);
