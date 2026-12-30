@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v7</title>
+  <title>HoloHub — Living Orb v8</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -154,7 +154,7 @@
   </div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div class="version-tag">ORB v7</div>
+  <div class="version-tag">ORB v8</div>
 
   <script>
     (() => {
@@ -441,11 +441,41 @@
       const mainShell = buildIcosphere(2);
       const miniShell = buildIcosphere(1);
 
-      // ---------- NAVIGATION, WHEEL & SETTINGS STATE ----------
+      // ---------- NAVIGATION, WHEEL & GESTURE LOCK STATE ----------
       const HOLD_DURATION_MS = 1300;
+      const GESTURE_SWITCH_COOLDOWN_MS = 260;
       let cw = window.innerWidth;
       let ch = window.innerHeight;
       let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Strict Global Mutual-Exclusion Lock: 'pinch' and 'palm' NEVER run simultaneously
+      const gestureLock = {
+        mode: 'none',        // 'none' | 'pinch' | 'palm'
+        ownerId: null,       // hand actor id or 'touch' that claimed the lock
+        blockedMode: 'none', // opposite mode held in short cooldown after release/cancel
+        blockedUntil: 0
+      };
+
+      function canUseMode(mode, now) {
+        if (gestureLock.mode !== 'none' && gestureLock.mode !== mode) return false;
+        if (gestureLock.blockedMode === mode && now < gestureLock.blockedUntil) return false;
+        return true;
+      }
+
+      function claimGestureLock(mode, ownerId) {
+        gestureLock.mode = mode;
+        gestureLock.ownerId = ownerId;
+        gestureLock.blockedMode = 'none';
+        gestureLock.blockedUntil = 0;
+      }
+
+      function releaseGestureLock(endedMode, now) {
+        if (gestureLock.mode !== endedMode) return;
+        gestureLock.mode = 'none';
+        gestureLock.ownerId = null;
+        gestureLock.blockedMode = endedMode === 'pinch' ? 'palm' : 'pinch';
+        gestureLock.blockedUntil = now + GESTURE_SWITCH_COOLDOWN_MS;
+      }
 
       // Clean wheel: Home Orb, Settings Cog, and blank TBC slots
       const WHEEL_ITEMS = [
@@ -457,7 +487,7 @@
       ];
 
       const wheel = {
-        pos: 1.0,           // Home (left), Settings (center), Blank TBC (right)
+        pos: 1.0,
         vel: 0,
         lastSnappedIdx: 1,
         grabbed: false,
@@ -486,7 +516,7 @@
         holdProgress: 0
       };
 
-      function resetInteractiveGrabs() {
+      function resetInteractiveGrabs(now = performance.now()) {
         wheel.grabbed = false;
         wheel.grabSource = null;
         wheel.vel = 0;
@@ -494,15 +524,20 @@
         volGrab.source = null;
         nav.holdTarget = null;
         nav.holdProgress = 0;
+        gestureLock.mode = 'none';
+        gestureLock.ownerId = null;
+        gestureLock.blockedMode = 'none';
+        gestureLock.blockedUntil = now + GESTURE_SWITCH_COOLDOWN_MS;
       }
 
       function switchScreen(target) {
         if (nav.screen === target) return;
+        const now = performance.now();
         nav.screen = target;
         nav.transProgress = 0;
         nav.warpRing = 1;
-        resetInteractiveGrabs();
-        nav.cooldownUntil = performance.now() + 650;
+        resetInteractiveGrabs(now);
+        nav.cooldownUntil = now + 650;
 
         playTone(320, 680, 0.22, 0.18, 'sine');
         vibrate([18, 25, 22]);
@@ -530,16 +565,17 @@
       }
 
       function triggerWheelAction(item) {
+        const now = performance.now();
         nav.holdTarget = null;
         nav.holdProgress = 0;
-        nav.cooldownUntil = performance.now() + 700;
+        releaseGestureLock('palm', now);
+        nav.cooldownUntil = now + 700;
 
         if (item.id === 'wheel_home') {
           switchScreen('orb');
         } else if (item.id === 'wheel_settings') {
           switchScreen('settings');
         } else if (item.type === 'tbc') {
-          // Blank TBC tile: goes nowhere, shows To Be Continued prompt
           nav.warpRing = 0.45;
           playTone(300, 260, 0.14, 0.12, 'triangle');
           vibrate([12, 30, 12]);
@@ -564,7 +600,7 @@
 
       const pulseSources = new Map();
 
-      // ---------- HAND TRACKING (OPEN PALM + EDGE-SAFE PINCH) ----------
+      // ---------- HAND TRACKING (MUTUALLY EXCLUSIVE PER-HAND PINCH / PALM) ----------
       const PINCH_ENTER_RATIO = 0.35;
       const PINCH_EXIT_RATIO = 0.50;
       const PINCH_ENTER_DEBOUNCE_MS = 45;
@@ -572,8 +608,9 @@
       const EDGE_PINCH_RELEASE_MS = 75;
       const FINGER_EDGE_STABLE_MS = 65;
       const HAND_WARMUP_MS = 75;
-      const PALM_CONFIRM_MS = 45;
+      const PALM_CONFIRM_MS = 55;
       const PALM_GRACE_MS = 165;
+      const HAND_SWITCH_COOLDOWN_MS = 220;
       const MIN_HAND_SCORE = 0.64;
       const MIN_SCALE_VIDEO_PX = 22;
 
@@ -616,7 +653,7 @@
       }
 
       function detectRawOpenPalm(lm, pinchRatio, isPinching) {
-        if (isPinching || pinchRatio < 0.44) return false;
+        if (isPinching || pinchRatio < 0.46) return false;
         const w = lm[0];
         const fingers = [
           [8, 6, 5],
@@ -798,6 +835,12 @@
               palmStartAt: 0,
               lastPalmTime: 0,
               isOpenPalm: false,
+              // Per-hand mutual exclusion & global-arbitrated effective flags
+              handLock: 'none',
+              handBlockedMode: 'none',
+              handBlockedUntil: 0,
+              effectivePinch: false,
+              effectivePalm: false,
               bornAt: now,
               framesSeen: 1,
               lastSeen: now,
@@ -858,17 +901,25 @@
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
 
-          // Edge-safe pinch detection
+          // --- PER-HAND PINCH DETECTION (blocked if this hand is locked to palm) ---
           const bothVis = det.thumbVisible && det.indexVisible;
           const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
+          const handCanPinch = actor.handLock !== 'palm' && !(actor.handBlockedMode === 'pinch' && now < actor.handBlockedUntil);
 
-          if (!bothVis) {
-            actor.pinchFingersVisibleSince = 0;
-            actor.pinchRatio = 2.0;
+          if (!bothVis || !handCanPinch) {
+            if (!bothVis) {
+              actor.pinchFingersVisibleSince = 0;
+              actor.pinchRatio = 2.0;
+            }
             actor.rawPinch = false;
             actor.pinchStartAt = 0;
-            if (actor.isPinching && now - actor.lastPinchTime > EDGE_PINCH_RELEASE_MS) {
+            if (actor.isPinching && (!handCanPinch || now - actor.lastPinchTime > EDGE_PINCH_RELEASE_MS)) {
               actor.isPinching = false;
+              if (actor.handLock === 'pinch') {
+                actor.handLock = 'none';
+                actor.handBlockedMode = 'palm';
+                actor.handBlockedUntil = now + HAND_SWITCH_COOLDOWN_MS;
+              }
             }
           } else {
             if (actor.pinchFingersVisibleSince === 0) {
@@ -891,15 +942,25 @@
             if (actor.rawPinch && warmed && stable) {
               if (!actor.isPinching && now - actor.pinchStartAt >= PINCH_ENTER_DEBOUNCE_MS) {
                 actor.isPinching = true;
+                actor.handLock = 'pinch';
+                actor.isOpenPalm = false;
+                actor.rawOpenPalm = false;
               }
               if (actor.isPinching) actor.lastPinchTime = now;
             } else if (actor.isPinching && now - actor.lastPinchTime > PINCH_GRACE_MS) {
               actor.isPinching = false;
+              if (actor.handLock === 'pinch') {
+                actor.handLock = 'none';
+                actor.handBlockedMode = 'palm';
+                actor.handBlockedUntil = now + HAND_SWITCH_COOLDOWN_MS;
+              }
             }
           }
 
-          // Open Palm detection with confirmation + flicker grace buffer
-          const rawPalm = detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch);
+          // --- PER-HAND OPEN PALM DETECTION (blocked if this hand is locked to pinch) ---
+          const handCanPalm = actor.handLock !== 'pinch' && !actor.rawPinch && !(actor.handBlockedMode === 'palm' && now < actor.handBlockedUntil);
+          const rawPalm = handCanPalm && detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch);
+
           if (rawPalm) {
             if (!actor.rawOpenPalm) {
               actor.rawOpenPalm = true;
@@ -907,13 +968,19 @@
             }
             if (now - actor.palmStartAt >= PALM_CONFIRM_MS) {
               actor.isOpenPalm = true;
+              actor.handLock = 'palm';
               actor.lastPalmTime = now;
             }
           } else {
             actor.rawOpenPalm = false;
             actor.palmStartAt = 0;
-            if (actor.isOpenPalm && (actor.isPinching || now - actor.lastPalmTime > PALM_GRACE_MS)) {
+            if (actor.isOpenPalm && (!handCanPalm || now - actor.lastPalmTime > PALM_GRACE_MS)) {
               actor.isOpenPalm = false;
+              if (actor.handLock === 'palm') {
+                actor.handLock = 'none';
+                actor.handBlockedMode = 'pinch';
+                actor.handBlockedUntil = now + HAND_SWITCH_COOLDOWN_MS;
+              }
             }
           }
         }
@@ -930,8 +997,7 @@
         ensureAudio();
         canvas.setPointerCapture(e.pointerId);
 
-        // Instant click/tap on the 3 Theme colours inside Settings
-        if (nav.screen === 'settings') {
+        if (nav.screen === 'settings' && gestureLock.mode !== 'palm') {
           const layout = getSettingsLayout();
           for (const sw of layout.swatches) {
             if (Math.hypot(e.clientX - sw.x, e.clientY - sw.y) <= sw.r + 12) {
@@ -950,7 +1016,8 @@
           lastAt: performance.now(),
           moved: false
         });
-        if (nav.screen === 'orb' && activeTouches.size >= 2) {
+        if (nav.screen === 'orb' && activeTouches.size >= 2 && canUseMode('pinch', performance.now())) {
+          claimGestureLock('pinch', 'touch');
           orb.brakeFlash = 1;
           orb.spinVelX = 0;
           orb.spinVelY = 0;
@@ -974,14 +1041,24 @@
       });
 
       function endTouch(e) {
-        if (activeTouches.size >= 2) orb.postBrakeUntil = performance.now() + 220;
+        const now = performance.now();
+        if (activeTouches.size >= 2) orb.postBrakeUntil = now + 220;
         const id = `touch-${e.pointerId}`;
-        if (wheel.grabSource === id) { wheel.grabbed = false; wheel.grabSource = null; }
+        if (wheel.grabSource === id) {
+          wheel.grabbed = false;
+          wheel.grabSource = null;
+          releaseGestureLock('pinch', now);
+        }
         if (volGrab.source === id) {
-          volGrab.active = false; volGrab.source = null;
+          volGrab.active = false;
+          volGrab.source = null;
+          releaseGestureLock('pinch', now);
           setTerminal(settings.volume === 0 ? 'AUDIO OUTPUT: MUTED' : `AUDIO LEVEL SAVED: ${settings.volume}%`);
         }
         activeTouches.delete(e.pointerId);
+        if (activeTouches.size === 0 && gestureLock.ownerId === 'touch') {
+          releaseGestureLock(gestureLock.mode, now);
+        }
       }
       canvas.addEventListener('pointerup', endTouch);
       canvas.addEventListener('pointercancel', endTouch);
@@ -1027,7 +1104,6 @@
         const barW = Math.min(cw * 0.74, 340);
         const barH = 26;
 
-        // 3 Clickable Theme Colour Circles
         const swY = ch * 0.54;
         const swR = Math.max(25, Math.min(cw * 0.082, ch * 0.048, 36));
         const swGap = Math.max(swR * 3.1, 96);
@@ -1040,7 +1116,6 @@
           r: swR
         }));
 
-        // Bottom Return Icons (Home Orb & Menu)
         const navR = Math.max(40, Math.min(cw * 0.11, ch * 0.088, 52));
         const navY = Math.min(ch - navR - 46, ch * 0.77);
         const navGap = Math.max(navR * 2.6, 134);
@@ -1055,22 +1130,78 @@
         };
       }
 
-      // ---------- HOLD MANAGER (WITH INSTANT CANCEL CLEANUP) ----------
-      function updateHold(targetId, countdownPrefix, onComplete, now) {
-        if (now < nav.cooldownUntil) {
-          nav.holdTarget = null;
-          nav.holdProgress = 0;
+      // ---------- GLOBAL GESTURE ARBITRATION ----------
+      // Decides whether 'pinch' or 'palm' owns the session across ALL hands.
+      // Whichever starts first keeps exclusive control until it finishes or cancels.
+      function arbitrateGestures(hands, now) {
+        // 1. Validate existing lock owner — release only when the active gesture ends
+        if (gestureLock.mode === 'pinch') {
+          if (gestureLock.ownerId === 'touch') {
+            const touchPinchStillActive = wheel.grabbed || volGrab.active || (nav.screen === 'orb' && activeTouches.size >= 2);
+            if (!touchPinchStillActive) releaseGestureLock('pinch', now);
+          } else {
+            const owner = handActors.get(gestureLock.ownerId);
+            const stillPinching = owner && owner.isPinching;
+            if (!stillPinching) {
+              // On Menu, keep palm locked out until wheel settles after a pinch-flick
+              releaseGestureLock('pinch', now);
+            }
+          }
+        } else if (gestureLock.mode === 'palm') {
+          if (gestureLock.ownerId === 'touch') {
+            const t = activeTouches.size === 1 ? activeTouches.values().next().value : null;
+            if (!t || t.moved) releaseGestureLock('palm', now);
+          } else {
+            const owner = handActors.get(gestureLock.ownerId);
+            // Release palm lock once the owner stops holding an open palm
+            if (!owner || !owner.isOpenPalm) {
+              releaseGestureLock('palm', now);
+            }
+          }
+        }
+
+        // 2. If unlocked, check if any hand claims 'pinch' first (pinch anywhere locks out palm across both hands)
+        if (gestureLock.mode === 'none' && canUseMode('pinch', now)) {
+          const pincher = hands.find(a => a.isPinching);
+          if (pincher) {
+            claimGestureLock('pinch', pincher.id);
+          }
+        }
+
+        // 3. Apply arbitrated flags to every hand (ZERO overlap visually or logically)
+        const allowPinch = canUseMode('pinch', now);
+        const allowPalm = canUseMode('palm', now) && !(nav.screen === 'menu' && (wheel.grabbed || Math.abs(wheel.vel) > 0.75));
+
+        for (const actor of hands) {
+          actor.effectivePinch = allowPinch && actor.isPinching && (gestureLock.mode !== 'pinch' || gestureLock.ownerId === actor.id || nav.screen === 'orb');
+          actor.effectivePalm = allowPalm && actor.isOpenPalm && (gestureLock.mode !== 'palm' || gestureLock.ownerId === actor.id);
+        }
+      }
+
+      // ---------- HOLD MANAGER (CLAIMS & RELEASES PALM LOCK CLEANLY) ----------
+      function updateHold(targetId, ownerId, countdownPrefix, onComplete, now) {
+        if (now < nav.cooldownUntil || !canUseMode('palm', now)) {
+          if (nav.holdTarget !== null) {
+            nav.holdTarget = null;
+            nav.holdProgress = 0;
+            releaseGestureLock('palm', now);
+          }
           return;
         }
         if (!targetId) {
           if (nav.holdTarget !== null) {
             nav.holdTarget = null;
             nav.holdProgress = 0;
+            releaseGestureLock('palm', now);
             playTone(280, 180, 0.09, 0.08, 'sine');
             emitPoolMessage('holdCancel', 0);
           }
           return;
         }
+
+        // Claim exclusive global 'palm' lock as soon as a hold starts — blocks all pinches until done/cancelled
+        claimGestureLock('palm', ownerId);
+
         if (nav.holdTarget !== targetId) {
           nav.holdTarget = targetId;
           nav.holdStartAt = now;
@@ -1085,6 +1216,7 @@
         if (nav.holdProgress >= 1) {
           nav.holdTarget = null;
           nav.holdProgress = 0;
+          releaseGestureLock('palm', now);
           onComplete();
         }
       }
@@ -1102,31 +1234,42 @@
         orb.miniQuat = qNorm(qMul(qFromAxisAngle(0.18, 0.98, 0.08, dt * 0.72), orb.miniQuat));
 
         const hands = Array.from(handActors.values());
-        const openPalms = hands.filter(a => a.isOpenPalm);
 
-        const touchHoldPts = [];
-        if (openPalms.length === 0 && activeTouches.size === 1) {
-          const t = activeTouches.values().next().value;
-          if (!t.moved) touchHoldPts.push({ x: t.x, y: t.y });
+        // Arbitrate pinch vs open palm globally BEFORE processing any screen logic
+        arbitrateGestures(hands, now);
+
+        const palmPoints = [];
+        if (canUseMode('palm', now)) {
+          for (const a of hands) {
+            if (a.effectivePalm) palmPoints.push({ x: a.palmX, y: a.palmY, ownerId: a.id });
+          }
+          if (palmPoints.length === 0 && activeTouches.size === 1) {
+            const t = activeTouches.values().next().value;
+            if (!t.moved) palmPoints.push({ x: t.x, y: t.y, ownerId: 'touch' });
+          }
         }
-        const palmPoints = openPalms.map(a => ({ x: a.palmX, y: a.palmY })).concat(touchHoldPts);
 
         // ===== SCREEN 1: ORB =====
         if (nav.screen === 'orb') {
           const coreHitR = orb.radius * 0.82;
-          const palmInCore = palmPoints.some(p => Math.hypot(p.x - cx, p.y - cy) <= coreHitR);
+          const corePalm = palmPoints.find(p => Math.hypot(p.x - cx, p.y - cy) <= coreHitR);
 
-          if (palmInCore) {
-            updateHold('core_menu', 'GOING TO MENU IN', () => switchScreen('menu'), now);
+          if (corePalm) {
+            updateHold('core_menu', corePalm.ownerId, 'GOING TO MENU IN', () => switchScreen('menu'), now);
           } else {
-            updateHold(null, '', null, now);
+            updateHold(null, null, '', null, now);
+          }
+
+          // Re-sync effectivePinch if palm hold just claimed the lock on this frame
+          if (gestureLock.mode === 'palm') {
+            for (const a of hands) a.effectivePinch = false;
           }
 
           const sensGain = 0.0075 + settings.spinSensitivity * 0.0022;
 
-          let anyBrake = activeTouches.size >= 2;
+          let anyBrake = canUseMode('pinch', now) && activeTouches.size >= 2;
           for (const actor of hands) {
-            if (actor.isPinching) {
+            if (actor.effectivePinch) {
               anyBrake = true;
               if (!actor.wasPinching) {
                 orb.brakeFlash = 1;
@@ -1137,14 +1280,13 @@
             } else if (actor.wasPinching) {
               orb.postBrakeUntil = now + 220;
             }
-            actor.wasPinching = actor.isPinching;
           }
           orb.braked = anyBrake;
 
           const activeIds = new Set();
-          if (!palmInCore) {
+          if (!corePalm && gestureLock.mode !== 'palm') {
             for (const actor of hands) {
-              if (!actor.indexVisible || actor.isPinching) continue;
+              if (!actor.indexVisible || actor.effectivePinch) continue;
               const dx = actor.x - cx;
               const dy = actor.y - cy;
               const dist = Math.hypot(dx, dy);
@@ -1184,7 +1326,7 @@
           orb.totalPulse = maxPulse;
 
           let activelySpinning = false;
-          const canSpin = !anyBrake && !palmInCore && now > orb.postBrakeUntil;
+          const canSpin = !anyBrake && !corePalm && gestureLock.mode !== 'palm' && now > orb.postBrakeUntil;
 
           if (canSpin) {
             let bestMover = null;
@@ -1192,7 +1334,7 @@
             for (const actor of hands) {
               if (!actor.unprocessedMove) continue;
               actor.unprocessedMove = false;
-              if (actor.isPinching || actor.rawPinch || !actor.indexVisible) continue;
+              if (actor.effectivePinch || actor.rawPinch || !actor.indexVisible) continue;
               if (Math.hypot(actor.x - cx, actor.y - cy) >= orb.activeZoneR) continue;
               const stepDist = Math.hypot(actor.idxDx, actor.idxDy);
               if (stepDist > bestStep) { bestStep = stepDist; bestMover = actor; }
@@ -1248,7 +1390,7 @@
 
           orb.brakeFlash = Math.max(0, orb.brakeFlash - dt * 2.8);
 
-          if (!palmInCore && cameraReady) {
+          if (!corePalm && cameraReady) {
             const speedMag = Math.hypot(orb.spinVelX, orb.spinVelY);
             if (anyBrake) {
               orb.lastActiveAt = now;
@@ -1272,11 +1414,12 @@
         else if (nav.screen === 'menu') {
           const geom = getWheelGeometry();
 
+          // 1. Pinch-to-Move Wheel (blocked if a palm hold is currently active)
           let activeGrabber = null;
           if (wheel.grabbed && wheel.grabSource) {
             if (wheel.grabSource.startsWith('hand-')) {
               const actor = handActors.get(wheel.grabSource);
-              if (actor && actor.isPinching) activeGrabber = { x: actor.pinchX, y: actor.pinchY };
+              if (actor && actor.effectivePinch) activeGrabber = { x: actor.pinchX, y: actor.pinchY };
             } else if (wheel.grabSource.startsWith('touch-')) {
               const pid = Number(wheel.grabSource.slice(6));
               const t = activeTouches.get(pid);
@@ -1285,19 +1428,21 @@
             if (!activeGrabber) {
               wheel.grabbed = false;
               wheel.grabSource = null;
+              releaseGestureLock('pinch', now);
             }
           }
 
-          if (!wheel.grabbed && now > nav.cooldownUntil) {
+          if (!wheel.grabbed && now > nav.cooldownUntil && canUseMode('pinch', now)) {
             for (const actor of hands) {
-              if (!actor.isPinching) continue;
-              if (Math.abs(actor.pinchY - geom.cy) <= geom.baseR * 2.1) {
+              if (!actor.effectivePinch) continue;
+              if (Math.abs(actor.pinchY - geom.cy) <= geom.baseR * 2.15) {
                 wheel.grabbed = true;
                 wheel.grabSource = actor.id;
                 wheel.grabX = actor.pinchX;
                 wheel.grabY = actor.pinchY;
                 wheel.lastX = actor.pinchX;
                 wheel.vel = 0;
+                claimGestureLock('pinch', actor.id);
                 activeGrabber = { x: actor.pinchX, y: actor.pinchY };
                 playTone(300, 420, 0.08, 0.12, 'triangle');
                 vibrate(12);
@@ -1314,6 +1459,7 @@
                 wheel.grabY = t.y;
                 wheel.lastX = t.x;
                 wheel.vel = 0;
+                claimGestureLock('pinch', 'touch');
                 activeGrabber = { x: t.x, y: t.y };
               }
             }
@@ -1352,14 +1498,14 @@
             }
           }
 
-          if (!wheel.grabbed && Math.abs(wheel.vel) < 1.2) {
+          // 2. Open-Palm 1.3s Hold (strictly blocked while pinching or wheel is still coasting)
+          if (!wheel.grabbed && Math.abs(wheel.vel) < 0.75 && canUseMode('palm', now)) {
             let hitNode = null;
+            let hitOwner = null;
             for (const node of geom.visible) {
               if (node.alpha < 0.45) continue;
-              if (palmPoints.some(p => Math.hypot(p.x - node.x, p.y - node.y) <= node.r * 1.15)) {
-                hitNode = node;
-                break;
-              }
+              const p = palmPoints.find(pt => Math.hypot(pt.x - node.x, pt.y - node.y) <= node.r * 1.15);
+              if (p) { hitNode = node; hitOwner = p.ownerId; break; }
             }
             if (hitNode) {
               const prefix = hitNode.id === 'wheel_home'
@@ -1367,15 +1513,20 @@
                 : hitNode.id === 'wheel_settings'
                   ? 'OPENING SETTINGS IN'
                   : 'CHECKING TBC SLOT IN';
-              updateHold(hitNode.id, prefix, () => triggerWheelAction(hitNode), now);
+              updateHold(hitNode.id, hitOwner, prefix, () => triggerWheelAction(hitNode), now);
             } else {
-              updateHold(null, '', null, now);
+              updateHold(null, null, '', null, now);
             }
           } else {
-            updateHold(null, '', null, now);
+            updateHold(null, null, '', null, now);
           }
 
-          for (const actor of hands) actor.wasPinching = actor.isPinching;
+          // Sync visual flags if wheel grab or palm hold claimed lock mid-frame
+          if (gestureLock.mode === 'pinch') {
+            for (const a of hands) a.effectivePalm = false;
+          } else if (gestureLock.mode === 'palm') {
+            for (const a of hands) a.effectivePinch = false;
+          }
         }
 
         // ===== SCREEN 3: SETTINGS (PINCH VOLUME + 3 THEME COLOURS) =====
@@ -1384,13 +1535,13 @@
           const b = layout.bar;
           const knobX = b.x + b.w * (settings.volume / 100);
 
-          // 1. Pinch-to-grab volume knob/bar
+          // 1. Pinch-to-grab volume knob/bar (blocked while a palm hold is active)
           let activeVolPtr = null;
 
           if (volGrab.active && volGrab.source) {
             if (volGrab.source.startsWith('hand-')) {
               const actor = handActors.get(volGrab.source);
-              if (actor && actor.isPinching) activeVolPtr = { x: actor.pinchX, y: actor.pinchY };
+              if (actor && actor.effectivePinch) activeVolPtr = { x: actor.pinchX, y: actor.pinchY };
             } else if (volGrab.source.startsWith('touch-')) {
               const pid = Number(volGrab.source.slice(6));
               const t = activeTouches.get(pid);
@@ -1399,20 +1550,22 @@
             if (!activeVolPtr) {
               volGrab.active = false;
               volGrab.source = null;
+              releaseGestureLock('pinch', now);
               playTone(360, 480, 0.08, 0.1, 'sine');
               vibrate(10);
               setTerminal(settings.volume === 0 ? 'AUDIO OUTPUT: MUTED' : `AUDIO LEVEL SAVED: ${settings.volume}%`);
             }
           }
 
-          if (!volGrab.active && now > nav.cooldownUntil) {
+          if (!volGrab.active && now > nav.cooldownUntil && canUseMode('pinch', now)) {
             for (const actor of hands) {
-              if (!actor.isPinching) continue;
+              if (!actor.effectivePinch) continue;
               const nearKnob = Math.hypot(actor.pinchX - knobX, actor.pinchY - b.cy) <= 58;
               const nearBar = actor.pinchX >= b.x - 32 && actor.pinchX <= b.x + b.w + 32 && Math.abs(actor.pinchY - b.cy) <= 54;
               if (nearKnob || nearBar) {
                 volGrab.active = true;
                 volGrab.source = actor.id;
+                claimGestureLock('pinch', actor.id);
                 activeVolPtr = { x: actor.pinchX, y: actor.pinchY };
                 playTone(320, 460, 0.08, 0.12, 'triangle');
                 vibrate(14);
@@ -1425,6 +1578,7 @@
               if (nearBar && t.moved) {
                 volGrab.active = true;
                 volGrab.source = `touch-${pid}`;
+                claimGestureLock('pinch', 'touch');
                 activeVolPtr = { x: t.x, y: t.y };
               }
             }
@@ -1446,11 +1600,12 @@
             setTerminal(pct === 0 ? 'PINCH LOCKED — AUDIO MUTED' : `PINCH LOCKED — VOLUME ${pct}%`);
           } else {
             // 2. Quick Pinch-Click on any of the 3 Theme Colour Circles
-            if (now > nav.cooldownUntil) {
+            if (now > nav.cooldownUntil && canUseMode('pinch', now)) {
               for (const actor of hands) {
-                if (actor.isPinching && !actor.wasPinching) {
+                if (actor.effectivePinch && !actor.wasPinching) {
                   for (const sw of layout.swatches) {
                     if (Math.hypot(actor.pinchX - sw.x, actor.pinchY - sw.y) <= sw.r + 22) {
+                      claimGestureLock('pinch', actor.id);
                       selectTheme(sw.idx);
                       nav.cooldownUntil = now + 350;
                       break;
@@ -1460,10 +1615,9 @@
               }
             }
 
-            // Friendly nudge if hovering volume bar without pinching
-            if (!nav.holdTarget && now - volGrab.lastNudgeAt > 4500) {
+            if (!nav.holdTarget && gestureLock.mode === 'none' && now - volGrab.lastNudgeAt > 4500) {
               for (const actor of hands) {
-                if (actor.indexVisible && !actor.isOpenPalm && !actor.isPinching) {
+                if (actor.indexVisible && !actor.effectivePalm && !actor.effectivePinch) {
                   if (actor.x >= b.x - 20 && actor.x <= b.x + b.w + 20 && Math.abs(actor.y - b.cy) <= 40) {
                     volGrab.lastNudgeAt = now;
                     emitPoolMessage('volNudge', 0);
@@ -1474,43 +1628,49 @@
             }
           }
 
-          // 3. Open-Palm 1.3s hold on either Theme Colours or Home/Menu return icons
-          if (!volGrab.active) {
+          // 3. Open-Palm 1.3s hold on Theme Colours or Home/Menu return icons
+          if (!volGrab.active && canUseMode('palm', now)) {
             let hitSwatch = null;
+            let hitOwner = null;
             for (const sw of layout.swatches) {
-              if (palmPoints.some(p => Math.hypot(p.x - sw.x, p.y - sw.y) <= sw.r * 1.25)) {
-                hitSwatch = sw;
-                break;
-              }
+              const p = palmPoints.find(pt => Math.hypot(pt.x - sw.x, pt.y - sw.y) <= sw.r * 1.25);
+              if (p) { hitSwatch = sw; hitOwner = p.ownerId; break; }
             }
 
             let hitNode = null;
             if (!hitSwatch) {
               for (const node of layout.nodes) {
-                if (palmPoints.some(p => Math.hypot(p.x - node.x, p.y - node.y) <= node.r * 1.15)) {
-                  hitNode = node;
-                  break;
-                }
+                const p = palmPoints.find(pt => Math.hypot(pt.x - node.x, pt.y - node.y) <= node.r * 1.15);
+                if (p) { hitNode = node; hitOwner = p.ownerId; break; }
               }
             }
 
             if (hitSwatch) {
-              updateHold(hitSwatch.id, `APPLYING ${hitSwatch.theme.name} IN`, () => {
+              updateHold(hitSwatch.id, hitOwner, `APPLYING ${hitSwatch.theme.name} IN`, () => {
                 selectTheme(hitSwatch.idx);
                 nav.cooldownUntil = performance.now() + 650;
               }, now);
             } else if (hitNode) {
               const prefix = hitNode.id === 'set_home' ? 'GOING HOME IN' : 'RETURNING TO MENU IN';
               const dest = hitNode.id === 'set_home' ? 'orb' : 'menu';
-              updateHold(hitNode.id, prefix, () => switchScreen(dest), now);
+              updateHold(hitNode.id, hitOwner, prefix, () => switchScreen(dest), now);
             } else {
-              updateHold(null, '', null, now);
+              updateHold(null, null, '', null, now);
             }
           } else {
-            updateHold(null, '', null, now);
+            updateHold(null, null, '', null, now);
           }
 
-          for (const actor of hands) actor.wasPinching = actor.isPinching;
+          if (gestureLock.mode === 'pinch') {
+            for (const a of hands) a.effectivePalm = false;
+          } else if (gestureLock.mode === 'palm') {
+            for (const a of hands) a.effectivePinch = false;
+          }
+        }
+
+        // Consistent rising-edge tracking across all screens
+        for (const actor of hands) {
+          actor.wasPinching = actor.effectivePinch;
         }
       }
 
@@ -1561,7 +1721,6 @@
         }
       }
 
-      // Miniature non-reactive spinning geodesic orb icon (Home)
       function drawMiniOrbIcon(x, y, radius, alpha) {
         const th = getTheme();
         const fov = 260;
@@ -1597,7 +1756,6 @@
         ctx.restore();
       }
 
-      // Glowing theme-matched Cog icon (Settings)
       function drawCogIcon(x, y, radius, now, alpha) {
         const th = getTheme();
         const rOuter = radius * 0.44;
@@ -1636,7 +1794,6 @@
         ctx.restore();
       }
 
-      // Speaker icon for Settings Volume
       function drawSpeakerIcon(x, y, radius, alpha) {
         const th = getTheme();
         const s = radius * 0.022;
@@ -1681,7 +1838,6 @@
         ctx.restore();
       }
 
-      // Holographic 2x2 Menu Grid icon
       function drawMenuGridIcon(x, y, radius, alpha) {
         const th = getTheme();
         const s = radius * 0.22;
@@ -1703,7 +1859,6 @@
         ctx.restore();
       }
 
-      // Circular Holographic Tile (strictly icon-only; TBC tiles stay cleanly blank inside)
       function drawHoloTile(node, now, screenAlpha, isHero = false) {
         const th = getTheme();
         const alpha = (node.alpha ?? 1) * screenAlpha;
@@ -1731,7 +1886,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Outer 1.3s hold charge ring
         if (prog > 0.01) {
           ctx.beginPath();
           ctx.arc(node.x, node.y, r + 9, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
@@ -1747,7 +1901,6 @@
         if (node.type === 'orb') drawMiniOrbIcon(node.x, node.y, r, alpha);
         else if (node.type === 'settings') drawCogIcon(node.x, node.y, r, now, alpha);
         else if (node.type === 'menu') drawMenuGridIcon(node.x, node.y, r, alpha);
-        // 'tbc' intentionally draws nothing inside — blank reserved slot
       }
 
       // ===== DRAW ORB SCREEN =====
@@ -1933,13 +2086,11 @@
         const pct = settings.volume / 100;
         const knobX = b.x + b.w * pct;
 
-        // 1. Speaker icon above Volume track
         drawSpeakerIcon(cw * 0.5, b.cy - 54, 54, alpha);
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
-        // Volume track background
         ctx.fillStyle = `rgba(10, 22, 46, ${0.78 * alpha})`;
         ctx.strokeStyle = volGrab.active ? `rgba(251, 191, 36, ${0.75 * alpha})` : rgba(th.pRgb, 0.38 * alpha);
         ctx.lineWidth = volGrab.active ? 2.2 : 1.6;
@@ -1969,7 +2120,6 @@
           ctx.fill();
         }
 
-        // Tactile Pinch-Grab Volume Knob
         const knobR = volGrab.active ? b.knobR * 1.18 : b.knobR;
         ctx.beginPath();
         ctx.arc(knobX, b.cy, knobR, 0, Math.PI * 2);
@@ -1995,14 +2145,12 @@
           ctx.stroke();
         }
 
-        // 2. 3 Clickable Holographic Theme Colour Swatches
         for (const sw of layout.swatches) {
           const isSelected = settings.themeIdx === sw.idx;
           const isHeld = nav.holdTarget === sw.id;
           const prog = isHeld ? nav.holdProgress : 0;
           const r = sw.r * (isSelected ? 1.12 : 1) * (1 + prog * 0.08);
 
-          // Glowing orb fill
           const grad = ctx.createRadialGradient(sw.x - r * 0.25, sw.y - r * 0.25, r * 0.1, sw.x, sw.y, r);
           grad.addColorStop(0, `rgba(255, 255, 255, ${(isSelected ? 0.92 : 0.65) * alpha})`);
           grad.addColorStop(0.38, rgba(sw.theme.pRgb, 0.92 * alpha));
@@ -2015,7 +2163,6 @@
           ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp selection ring
           ctx.shadowBlur = 0;
           ctx.beginPath();
           ctx.arc(sw.x, sw.y, r + (isSelected ? 6 : 2), 0, Math.PI * 2);
@@ -2025,7 +2172,6 @@
           ctx.lineWidth = isSelected ? 2.6 : 1.4;
           ctx.stroke();
 
-          // Hold progress ring if using open palm on a colour
           if (prog > 0.01) {
             ctx.beginPath();
             ctx.arc(sw.x, sw.y, r + 11, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
@@ -2037,13 +2183,12 @@
         }
         ctx.restore();
 
-        // 3. Return tiles (Home Orb & Menu)
         for (const node of layout.nodes) {
           drawHoloTile(node, now, alpha, false);
         }
       }
 
-      // ===== DRAW HANDS =====
+      // ===== DRAW HANDS (REFLECTS STRICT ARBITRATED PINCH OR PALM) =====
       function drawHands() {
         const th = getTheme();
         for (const actor of handActors.values()) {
@@ -2058,13 +2203,16 @@
             [13,17],[17,18],[18,19],[19,20],[0,17]
           ];
 
+          const showPinch = actor.effectivePinch;
+          const showPalm = actor.effectivePalm;
+
           ctx.save();
-          ctx.strokeStyle = actor.isPinching
+          ctx.strokeStyle = showPinch
             ? 'rgba(245, 158, 11, 0.65)'
-            : actor.isOpenPalm
+            : showPalm
               ? 'rgba(224, 249, 255, 0.62)'
               : rgba(th.pRgb, 0.28);
-          ctx.lineWidth = actor.isOpenPalm ? 2 : 1.4;
+          ctx.lineWidth = showPalm ? 2 : 1.4;
           ctx.beginPath();
           for (const [a, b] of bones) {
             if (!vis[a] || !vis[b]) continue;
@@ -2073,7 +2221,7 @@
           }
           ctx.stroke();
 
-          if (actor.isOpenPalm) {
+          if (showPalm) {
             ctx.beginPath();
             ctx.arc(actor.palmX, actor.palmY, 15, 0, Math.PI * 2);
             ctx.strokeStyle = 'rgba(224, 249, 255, 0.85)';
@@ -2085,7 +2233,7 @@
             ctx.fill();
           }
 
-          if (actor.isPinching && actor.indexVisible && actor.thumbVisible) {
+          if (showPinch && actor.indexVisible && actor.thumbVisible) {
             ctx.beginPath();
             ctx.arc(actor.pinchX, actor.pinchY, 16, 0, Math.PI * 2);
             ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)';
@@ -2096,7 +2244,7 @@
           if (actor.indexVisible) {
             ctx.beginPath();
             ctx.arc(actor.x, actor.y, 7, 0, Math.PI * 2);
-            ctx.fillStyle = actor.isPinching ? '#f59e0b' : th.primary;
+            ctx.fillStyle = showPinch ? '#f59e0b' : th.primary;
             ctx.shadowColor = ctx.fillStyle;
             ctx.shadowBlur = 12;
             ctx.fill();
@@ -2104,7 +2252,7 @@
           if (actor.thumbVisible) {
             ctx.beginPath();
             ctx.arc(actor.thumbX, actor.thumbY, 6, 0, Math.PI * 2);
-            ctx.fillStyle = actor.isPinching ? '#f59e0b' : '#f472b6';
+            ctx.fillStyle = showPinch ? '#f59e0b' : '#f472b6';
             ctx.shadowColor = ctx.fillStyle;
             ctx.shadowBlur = 10;
             ctx.fill();
