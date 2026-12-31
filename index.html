@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloHub — Living Orb v10</title>
+  <title>HoloHub — Living Orb v11</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -154,7 +154,7 @@
   </div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div class="version-tag">ORB v10</div>
+  <div class="version-tag">ORB v11</div>
 
   <script>
     (() => {
@@ -492,17 +492,17 @@
         gestureLock.blockedUntil = now + GESTURE_SWITCH_COOLDOWN_MS;
       }
 
-      // Clean Menu Wheel: Home Orb, Settings Cog, and blank TBC slots
+      // Swivel Menu Wheel: Home Orb, Settings Cog, HoloString, and blank TBC slots
       const WHEEL_ITEMS = [
-        { id: 'wheel_home',     type: 'orb',      label: 'HOME ORB' },
-        { id: 'wheel_settings', type: 'settings', label: 'SETTINGS' },
-        { id: 'wheel_tbc_1',    type: 'tbc',      label: 'TBC SLOT' },
-        { id: 'wheel_tbc_2',    type: 'tbc',      label: 'TBC SLOT' },
-        { id: 'wheel_tbc_3',    type: 'tbc',      label: 'TBC SLOT' }
+        { id: 'wheel_home',       type: 'orb',        label: 'HOME ORB' },
+        { id: 'wheel_settings',   type: 'settings',   label: 'SETTINGS' },
+        { id: 'wheel_holostring', type: 'holostring', label: 'HOLOSTRING' },
+        { id: 'wheel_tbc_2',      type: 'tbc',        label: 'TBC SLOT' },
+        { id: 'wheel_tbc_3',      type: 'tbc',        label: 'TBC SLOT' }
       ];
 
       const wheel = {
-        pos: 1.0,
+        pos: 1.0, // Starts centered on Settings (Home left, Settings center, HoloString right)
         vel: 0,
         lastSnappedIdx: 1,
         grabbed: false,
@@ -543,7 +543,8 @@
         cooldownUntil: 0,
         holdTarget: null,
         holdStartAt: 0,
-        holdProgress: 0
+        holdProgress: 0,
+        launchingExternal: false
       };
 
       function resetInteractiveGrabs(now = performance.now()) {
@@ -566,7 +567,7 @@
       }
 
       function switchScreen(target) {
-        if (nav.screen === target) return;
+        if (nav.screen === target || nav.launchingExternal) return;
         const now = performance.now();
         nav.screen = target;
         nav.transProgress = 0;
@@ -656,6 +657,7 @@
       }
 
       function triggerWheelAction(item) {
+        if (nav.launchingExternal) return;
         const now = performance.now();
         nav.holdTarget = null;
         nav.holdProgress = 0;
@@ -666,6 +668,16 @@
           switchScreen('orb');
         } else if (item.id === 'wheel_settings') {
           switchScreen('settings');
+        } else if (item.id === 'wheel_holostring') {
+          nav.launchingExternal = true;
+          nav.warpRing = 1;
+          saveSettings();
+          playTone(360, 740, 0.22, 0.18, 'sine');
+          vibrate([18, 25, 22]);
+          setTerminal('LAUNCHING HOLOSTRING...');
+          setTimeout(() => {
+            window.location.href = 'holostring.html';
+          }, 260);
         } else if (item.type === 'tbc') {
           nav.warpRing = 0.45;
           playTone(300, 260, 0.14, 0.12, 'triangle');
@@ -692,9 +704,9 @@
       const pulseSources = new Map();
 
       // ---------- HAND TRACKING (PALM-FACING, UPRIGHT & ANTI-FALSE-PINCH ENGINE) ----------
-      const PINCH_ENTER_RATIO = 0.30;      // Tighter entry so casual resting hands don't spoof pinch
+      const PINCH_ENTER_RATIO = 0.30;
       const PINCH_EXIT_RATIO = 0.46;
-      const PINCH_ENTER_DEBOUNCE_MS = 65;  // Filters brief transitional finger crossings
+      const PINCH_ENTER_DEBOUNCE_MS = 65;
       const PINCH_GRACE_MS = 155;
       const EDGE_PINCH_RELEASE_MS = 75;
       const FINGER_EDGE_STABLE_MS = 75;
@@ -702,7 +714,7 @@
       const PALM_CONFIRM_MS = 55;
       const PALM_GRACE_MS = 165;
       const HAND_SWITCH_COOLDOWN_MS = 220;
-      const MIN_HAND_SCORE = 0.70;         // Rejects low-confidence background shapes
+      const MIN_HAND_SCORE = 0.70;
       const MIN_SCALE_VIDEO_PX = 26;
 
       const handActors = new Map();
@@ -753,33 +765,26 @@
         const len1 = Math.hypot(v1x, v1y) || 0.0001;
         const len2 = Math.hypot(v2x, v2y) || 0.0001;
 
-        // 1. Uprightness: +1 = fingers straight up, 0 = horizontal, -1 = hanging straight down
         const midDx = lm[9].x - w.x;
         const midDy = lm[9].y - w.y;
         const midLen = Math.hypot(midDx, midDy) || 0.0001;
         const uprightness = -midDy / midLen;
 
-        // 2. Palm-facing polarity (raw un-mirrored video -> MediaPipe 'Left' = physical Right hand)
-        // Positive = palm facing camera; near 0 = sideways/edge-on; negative = back of hand
         const normCross = (v1x * v2y - v1y * v2x) / (len1 * len2);
         const palmFacing = label === 'Left' ? -normCross : normCross;
 
-        // 3. Hand down / resting at bottom edge check
         const isPointingDown = uprightness < -0.10;
         const isRestingBottom = palmY > ch * 0.87 && uprightness < 0.30;
         const isHandDown = isPointingDown || isRestingBottom;
 
-        // 4. Palm clearly showing to camera (not back-of-hand or thin edge-on profile)
         const palmShowing = palmFacing >= 0.18;
 
-        // 5. Index extension check (detects intentional pointing/pinching vs relaxed closed fist)
         const dIdxTipW = Math.hypot(lm[8].x - w.x, lm[8].y - w.y);
         const dIdxPipW = Math.hypot(lm[6].x - w.x, lm[6].y - w.y);
         const dIdxMcpW = Math.hypot(lm[5].x - w.x, lm[5].y - w.y);
         const indexExtended = dIdxTipW > dIdxPipW * 1.12 && dIdxTipW > dIdxMcpW * 1.18;
         const indexNotFist = dIdxTipW > dIdxMcpW * 1.06;
 
-        // 6. Anti-false-pinch geometry: thumb tip genuinely meeting index tip in 3D, not resting on knuckle
         const dThumbToIdxTip = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
         const dThumbToIdxMcp = Math.hypot(lm[4].x - lm[5].x, lm[4].y - lm[5].y);
         const dThumbToIdxPip = Math.hypot(lm[4].x - lm[6].x, lm[4].y - lm[6].y);
@@ -794,7 +799,6 @@
           dThumbToIdxTip < dThumbToIdxMcp * 0.88 &&
           dThumbToIdxTip < dThumbToIdxPip * 1.05;
 
-        // 7. Obvious interaction check when hand is slightly angled inside the active orb zone
         const inOrbActiveZone =
           nav.screen === 'orb' &&
           Math.hypot(indexPt.x - cw * 0.5, indexPt.y - ch * 0.5) < orb.activeZoneR;
@@ -1035,7 +1039,6 @@
             (posture.palmShowing || posture.obviousOrbPoint);
 
           if (!isValidNewOrIdle && !canContinueEngaged) {
-            // Leave actor unseen so it cleanly drops out instead of phantom-interacting
             continue;
           }
 
@@ -1134,7 +1137,6 @@
           const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 3;
           const handCanPinch = actor.handLock !== 'palm' && !(actor.handBlockedMode === 'pinch' && now < actor.handBlockedUntil);
 
-          // On the Orb screen, ignore pinches happening far away in screen corners
           const inPinchIntentZone = nav.screen !== 'orb' ||
             Math.hypot(actor.pinchX - cw * 0.5, actor.pinchY - ch * 0.5) < orb.activeZoneR * 1.35;
 
@@ -1192,7 +1194,7 @@
             }
           }
 
-          // --- PER-HAND OPEN PALM DETECTION (requires upright palm facing camera) ---
+          // --- PER-HAND OPEN PALM DETECTION ---
           const handCanPalm = actor.handLock !== 'pinch' && !actor.rawPinch && !(actor.handBlockedMode === 'palm' && now < actor.handBlockedUntil);
           const rawPalm = handCanPalm && detectRawOpenPalm(det.rawLm, actor.pinchRatio, actor.isPinching || actor.rawPinch, posture);
 
@@ -1220,7 +1222,6 @@
           }
         }
 
-        // Prune dropped or ignored hands promptly so resting hands vanish cleanly
         for (const [id, actor] of handActors.entries()) {
           if (!actor.seenInLatestFrame && now - actor.lastSeen > 140) {
             handActors.delete(id);
@@ -1691,7 +1692,7 @@
 
       // ---------- HOLD MANAGER ----------
       function updateHold(targetId, ownerId, countdownPrefix, onComplete, now) {
-        if (now < nav.cooldownUntil || !canUseMode('palm', now)) {
+        if (now < nav.cooldownUntil || !canUseMode('palm', now) || nav.launchingExternal) {
           if (nav.holdTarget !== null) {
             nav.holdTarget = null;
             nav.holdProgress = 0;
@@ -1939,7 +1940,7 @@
             }
           }
 
-          if (!wheel.grabbed && now > nav.cooldownUntil && canUseMode('pinch', now)) {
+          if (!wheel.grabbed && !nav.launchingExternal && now > nav.cooldownUntil && canUseMode('pinch', now)) {
             for (const actor of hands) {
               if (!actor.effectivePinch) continue;
               if (Math.abs(actor.pinchY - geom.cy) <= geom.baseR * 2.15) {
@@ -1999,7 +2000,7 @@
             wheel.lastSnappedIdx = snappedIdx;
             playTone(540, 660, 0.04, 0.07, 'triangle');
             vibrate(8);
-            if (!nav.holdTarget) {
+            if (!nav.holdTarget && !nav.launchingExternal) {
               const item = WHEEL_ITEMS[snappedIdx];
               setTerminal(item.type === 'tbc' ? 'CENTERED NODE: TO BE CONTINUED' : `CENTERED NODE: ${item.label}`);
             }
@@ -2018,7 +2019,9 @@
                 ? 'GOING HOME IN'
                 : hitNode.id === 'wheel_settings'
                   ? 'OPENING SETTINGS IN'
-                  : 'CHECKING TBC SLOT IN';
+                  : hitNode.id === 'wheel_holostring'
+                    ? 'OPENING HOLOSTRING IN'
+                    : 'CHECKING TBC SLOT IN';
               updateHold(hitNode.id, hitOwner, prefix, () => triggerWheelAction(hitNode), now);
             } else {
               updateHold(null, null, '', null, now);
@@ -2308,6 +2311,38 @@
         ctx.beginPath();
         ctx.arc(0, 0, radius * 0.14, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Animated Holographic 3-String Wave Icon for HoloString
+      function drawHoloStringIcon(x, y, radius, now, alpha) {
+        const th = getTheme();
+        const halfW = radius * 0.44;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.shadowColor = th.primary;
+        ctx.shadowBlur = 14;
+
+        for (let s = -1; s <= 1; s++) {
+          const oy = y + s * (radius * 0.25);
+          const wave = Math.sin(now * 0.0045 + s * 1.6) * (radius * 0.15);
+
+          ctx.beginPath();
+          ctx.moveTo(x - halfW, oy);
+          ctx.quadraticCurveTo(x, oy + wave, x + halfW, oy);
+          ctx.strokeStyle = rgba(th.pRgb, 0.94 * alpha);
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // Glowing anchor nodes on both ends of each string
+          for (const ex of [x - halfW, x + halfW]) {
+            ctx.beginPath();
+            ctx.arc(ex, oy, 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(235, 252, 255, ${0.92 * alpha})`;
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
 
@@ -2630,6 +2665,7 @@
 
         if (node.type === 'orb') drawMiniOrbIcon(node.x, node.y, r, alpha);
         else if (node.type === 'settings') drawCogIcon(node.x, node.y, r, now, alpha);
+        else if (node.type === 'holostring') drawHoloStringIcon(node.x, node.y, r, now, alpha);
         else if (node.type === 'menu') drawMenuGridIcon(node.x, node.y, r, alpha);
       }
 
