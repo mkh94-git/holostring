@@ -3,18 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>HoloString v6 — Holographic Hand-Tracked Instrument</title>
+  <title>HoloString — Holographic Instrument</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
   <style>
     :root {
-      --bg: #040712;
-      --panel: rgba(8, 14, 30, 0.88);
-      --border: rgba(34, 211, 238, 0.25);
-      --cyan: #22d3ee;
-      --pink: #f472b6;
-      --amber: #f59e0b;
-      --emerald: #10b981;
-      --crimson: #ef4444;
+      --bg: #030611;
+      --panel: rgba(7, 13, 28, 0.93);
+      --primary: #22d3ee;
+      --secondary: #38bdf8;
+      --accent: #f59e0b;
+      --border: rgba(34, 211, 238, 0.30);
+      --glow: rgba(34, 211, 238, 0.16);
       --text: #e2e8f0;
       --muted: #94a3b8;
     }
@@ -56,124 +55,69 @@
       touch-action: none;
     }
 
-    /* Minimal Top HUD */
-    .hud {
+    /* Compact Top-Right Status Pill & Sound Unlock */
+    .top-right-hud {
       position: fixed;
-      top: max(10px, env(safe-area-inset-top));
-      left: 12px;
+      top: max(12px, env(safe-area-inset-top));
       right: 12px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      pointer-events: none;
-      z-index: 20;
-    }
-
-    .hud-group {
-      display: flex;
-      align-items: center;
       gap: 6px;
-      pointer-events: auto;
+      z-index: 20;
     }
 
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 10px;
+      padding: 6px 11px;
       border-radius: 999px;
-      background: rgba(6, 11, 25, 0.72);
+      background: rgba(5, 10, 24, 0.74);
       border: 1px solid var(--border);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
       color: var(--text);
-    }
-
-    .ver-tag {
-      font-size: 10px;
-      color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      opacity: 0.85;
     }
 
     .dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--cyan);
-      box-shadow: 0 0 8px var(--cyan);
+      background: var(--primary);
+      box-shadow: 0 0 8px var(--primary);
     }
-
-    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-    .dot.err { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
-    .dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
-
-    .note-pill {
-      min-width: 68px;
-      justify-content: center;
-      color: var(--cyan);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-    }
+    .dot.warn { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+    .dot.err  { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .dot.ok   { background: #10b981; box-shadow: 0 0 8px #10b981; }
 
     .sound-btn {
       cursor: pointer;
-      border: 1px solid rgba(245, 158, 11, 0.6);
-      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.65);
+      background: rgba(245, 158, 11, 0.18);
       color: #fde68a;
-      animation: pulseGlow 1.6s infinite;
     }
 
-    .sound-btn.hidden { display: none; }
+    .hidden { display: none !important; }
 
-    @keyframes pulseGlow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
-      50% { box-shadow: 0 0 14px 2px rgba(245, 158, 11, 0.45); }
-    }
-
-    /* Camera Error / Status Banner */
-    .banner {
+    /* Bottom-Left Version Indicator */
+    .version-tag {
       position: fixed;
-      top: max(56px, calc(env(safe-area-inset-top) + 46px));
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(92vw, 420px);
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(239, 68, 68, 0.55);
-      border-radius: 14px;
-      padding: 12px 14px;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      z-index: 30;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    }
-
-    .banner.hidden { display: none; }
-
-    .banner-title {
-      font-size: 13px;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
       font-weight: 700;
-      color: #fca5a5;
-      margin-bottom: 4px;
+      letter-spacing: 0.1em;
+      color: rgba(148, 163, 184, 0.72);
+      pointer-events: none;
+      z-index: 20;
     }
 
-    .banner-msg {
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.4;
-      margin-bottom: 10px;
-    }
-
-    .banner-actions {
-      display: flex;
-      gap: 8px;
-    }
-
-    /* Samsung Edge-Style Handle */
+    /* Samsung Edge-Style Right Handle */
     .edge-handle {
       position: fixed;
       right: 0;
@@ -194,31 +138,26 @@
       width: 6px;
       height: 64px;
       border-radius: 99px;
-      background: linear-gradient(180deg, rgba(34, 211, 238, 0.85), rgba(244, 114, 182, 0.85));
-      box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+      background: linear-gradient(180deg, var(--primary), var(--secondary));
+      box-shadow: 0 0 12px var(--primary);
       transition: width 0.2s, opacity 0.2s;
     }
 
     .edge-handle:active .edge-bar { width: 9px; }
     .drawer-open .edge-handle { opacity: 0; pointer-events: none; }
 
-    /* Drawer Backdrop */
+    /* Slide-Out Control Drawer */
     .backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.45);
+      background: rgba(2, 6, 23, 0.52);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.24s ease;
       z-index: 38;
     }
+    .drawer-open .backdrop { opacity: 1; pointer-events: auto; }
 
-    .drawer-open .backdrop {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    /* Slide-Out Control Drawer */
     .drawer {
       position: fixed;
       top: 0;
@@ -238,7 +177,6 @@
       overflow-y: auto;
       touch-action: pan-y;
     }
-
     .drawer-open .drawer { transform: translateX(0); }
 
     .drawer-header {
@@ -251,10 +189,10 @@
     }
 
     .brand {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      background: linear-gradient(90deg, var(--cyan), var(--pink));
+      letter-spacing: 0.12em;
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -270,9 +208,7 @@
       cursor: pointer;
     }
 
-    .section {
-      margin-bottom: 14px;
-    }
+    .section { margin-bottom: 14px; }
 
     .label {
       display: flex;
@@ -284,13 +220,12 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
-
     .label span:last-child {
-      color: var(--cyan);
+      color: var(--primary);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
-    .segmented {
+    .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
@@ -305,49 +240,23 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
+      text-align: center;
+      display: block;
+      text-decoration: none;
     }
-
-    .btn.active {
+    .btn.active, .btn.primary {
       background: rgba(34, 211, 238, 0.18);
-      border-color: var(--cyan);
-      color: #cffafe;
-      box-shadow: inset 0 0 12px rgba(34, 211, 238, 0.2);
+      border-color: var(--primary);
+      color: #f8fafc;
     }
-
-    .btn.primary {
-      background: rgba(34, 211, 238, 0.2);
-      border-color: var(--cyan);
-      color: #ecfeff;
-    }
-
     .btn.danger {
-      background: rgba(239, 68, 68, 0.16);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fecaca;
-    }
-
-    .btn-row-3 {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 6px;
-    }
-
-    select {
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: rgba(15, 23, 42, 0.9);
-      color: var(--text);
-      font-size: 13px;
-      font-weight: 600;
-      outline: none;
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
     }
 
     input[type="range"] {
       width: 100%;
-      accent-color: var(--cyan);
+      accent-color: var(--primary);
       height: 6px;
     }
 
@@ -361,298 +270,230 @@
       border: 1px solid rgba(148, 163, 184, 0.16);
       font-size: 12px;
       font-weight: 600;
+      margin-bottom: 6px;
     }
-
     .toggle-row input {
       width: 18px;
       height: 18px;
-      accent-color: var(--cyan);
+      accent-color: var(--primary);
     }
 
     .legend {
       margin-top: auto;
       padding: 10px 12px;
       border-radius: 12px;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.72);
       border: 1px solid rgba(148, 163, 184, 0.16);
       font-size: 11px;
       line-height: 1.5;
       color: var(--muted);
     }
-
     .legend b { color: var(--text); }
-    .c-cyan { color: var(--cyan); }
-    .c-pink { color: var(--pink); }
-    .c-amber { color: var(--amber); }
-    .c-emerald { color: var(--emerald); }
-    .c-crimson { color: var(--crimson); }
-
-    /* Subtle Bottom Hint */
-    .hint {
-      position: fixed;
-      bottom: max(12px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(6, 11, 25, 0.65);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      font-size: 11px;
-      color: var(--muted);
-      white-space: nowrap;
-      pointer-events: none;
-      z-index: 15;
-    }
   </style>
 </head>
 <body>
   <video id="video" playsinline muted autoplay></video>
   <canvas id="canvas"></canvas>
 
-  <!-- Minimal Top HUD -->
-  <div class="hud">
-    <div class="hud-group">
-      <div class="pill" id="statusPill">
-        <span class="dot warn" id="statusDot"></span>
-        <span id="statusText">Starting Camera...</span>
-        <span class="ver-tag">v6</span>
-      </div>
-      <div class="pill" id="countPill">3 Strings</div>
-    </div>
-    <div class="hud-group">
-      <button class="pill sound-btn" id="soundBtn">Tap for Sound</button>
-      <div class="pill note-pill" id="notePill">--</div>
+  <!-- Minimal Top-Right Status -->
+  <div class="top-right-hud">
+    <button class="pill sound-btn" id="soundBtn">Tap for Sound</button>
+    <div class="pill">
+      <span class="dot warn" id="statusDot"></span>
+      <span id="statusText">INIT</span>
     </div>
   </div>
 
-  <!-- Camera Diagnostic Banner -->
-  <div class="banner hidden" id="camBanner">
-    <div class="banner-title" id="camBannerTitle">Camera Unavailable</div>
-    <div class="banner-msg" id="camBannerMsg"></div>
-    <div class="banner-actions">
-      <button class="btn primary" id="retryCamBtn" style="flex:1">Retry Camera</button>
-      <button class="btn" id="useTouchBtn" style="flex:1">Touch Mode</button>
-    </div>
-  </div>
+  <!-- Bottom-Left Version Tag -->
+  <div class="version-tag">HOLOSTRING</div>
 
   <!-- Samsung Edge-Style Right Handle -->
-  <div class="edge-handle" id="edgeHandle" title="Open Controls">
+  <div class="edge-handle" id="edgeHandle" title="HoloString Controls">
     <div class="edge-bar"></div>
   </div>
 
-  <!-- Drawer Backdrop & Slide-Out Controls -->
+  <!-- Slide-Out Instrument Drawer -->
   <div class="backdrop" id="backdrop"></div>
   <aside class="drawer" id="drawer">
     <div class="drawer-header">
-      <div class="brand">HOLOSTRING v6</div>
+      <div class="brand">HOLOSTRING</div>
       <button class="icon-btn" id="closeDrawerBtn">✕</button>
     </div>
 
     <div class="section">
+      <div class="label"><span>Synth Preset</span><span id="presetVal">Holo Harp</span></div>
+      <div class="grid-2" id="presetGrid"></div>
+    </div>
+
+    <div class="section">
+      <div class="label"><span>Musical Scale</span><span id="scaleVal">Major Pent</span></div>
+      <div class="grid-2" id="scaleGrid"></div>
+    </div>
+
+    <div class="section">
+      <div class="label"><span>Pinch Sensitivity</span><span id="pinchSensVal">Normal</span></div>
+      <input type="range" id="pinchSensSlider" min="1" max="10" value="5" />
+    </div>
+
+    <div class="section">
+      <div class="label"><span>Master Volume</span><span id="volVal">75%</span></div>
+      <input type="range" id="volSlider" min="0" max="100" value="75" />
+    </div>
+
+    <div class="section">
       <div class="label"><span>Input Mode</span><span id="modeBadge">HAND</span></div>
-      <div class="segmented">
+      <div class="grid-2">
         <button class="btn active" id="modeHandBtn">Hand Track</button>
         <button class="btn" id="modeTouchBtn">Touch Mode</button>
       </div>
     </div>
 
     <div class="section">
-      <button class="btn" id="flipCamBtn" style="width:100%">Flip Camera: Front (Selfie)</button>
+      <button class="btn" id="flipCamBtn" style="width:100%">Flip Camera: Front</button>
     </div>
 
     <div class="section">
-      <div class="label"><span>Scale</span></div>
-      <select id="scaleSelect">
-        <option value="majorPent">Major Pentatonic</option>
-        <option value="minorPent">Minor Pentatonic</option>
-        <option value="major">Major</option>
-        <option value="minor">Natural Minor</option>
-        <option value="lydian">Lydian</option>
-        <option value="fretless">Fretless (Continuous)</option>
-      </select>
-    </div>
-
-    <div class="section">
-      <div class="label"><span>Synth Preset</span></div>
-      <select id="synthSelect">
-        <option value="harp">Holo Harp</option>
-        <option value="cyber">Cyber Pluck</option>
-        <option value="cello">Quantum Cello</option>
-        <option value="bell">Neon Bell</option>
-      </select>
-    </div>
-
-    <div class="section">
-      <div class="label"><span>Fling Sensitivity</span><span id="sensVal">Medium</span></div>
-      <input type="range" id="sensSlider" min="1" max="10" value="6" />
-    </div>
-
-    <div class="section">
-      <div class="label"><span>Delete Distance</span><span id="delDistVal">75px</span></div>
-      <input type="range" id="delDistSlider" min="45" max="135" value="75" />
-    </div>
-
-    <div class="section">
+      <div class="label"><span>String Controls</span></div>
       <label class="toggle-row">
-        <span>Show Endpoint Hit Zones</span>
-        <input type="checkbox" id="hitZonesToggle" checked />
+        <span>Lock Strings (Play Only)</span>
+        <input type="checkbox" id="lockStringsToggle" />
       </label>
-    </div>
-
-    <div class="section">
-      <div class="label"><span>Strings</span></div>
-      <div class="btn-row-3">
-        <button class="btn primary" id="addStrBtn">+ Add</button>
-        <button class="btn" id="resetStrBtn">Reset (3)</button>
-        <button class="btn danger" id="clearStrBtn">Clear</button>
+      <label class="toggle-row">
+        <span>Finger Markers [I]/[T]</span>
+        <input type="checkbox" id="markersToggle" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Haptic Vibration</span>
+        <input type="checkbox" id="hapticsToggle" checked />
+      </label>
+      <div class="grid-2" style="margin-top:8px">
+        <button class="btn" id="resetStringsBtn">Reset Harp</button>
+        <button class="btn danger" id="clearStringsBtn">Clear All</button>
       </div>
     </div>
 
     <div class="legend">
-      <div><b class="c-cyan">Index (I)</b> + <b class="c-pink">Thumb (T)</b> must both be in view to pinch.</div>
-      <div><b class="c-cyan">Pluck:</b> Swipe or fling across the string body.</div>
-      <div><b class="c-amber">Pivot / Resize:</b> Pinch <b>1 end</b> to rotate; grab the <b>other end</b> anytime to resize.</div>
-      <div><b class="c-crimson">Delete:</b> Bring both pinched ends close (release or hold 0.45s).</div>
-      <div><b class="c-emerald">Create:</b> Show <b>both hands</b>, pinch in open space &amp; release.</div>
+      <div><b>Flick Index:</b> Pluck any holographic string.</div>
+      <div><b>2-Hand Pinch:</b> Pull apart to create a new string.</div>
+      <div><b>Pinch End:</b> Drag to move &amp; retune.</div>
+      <div><b>Collapse Ends:</b> Pinch ends together to delete.</div>
+      <div><b>Corner Orb:</b> Pinch &amp; hold <b>1.8s</b> to return Home.</div>
     </div>
   </aside>
 
-  <div class="hint" id="bottomHint">Cyan [I] = Index • Pink [T] = Thumb • Both must be in view to pinch</div>
-
   <script>
     (() => {
+      // ---------- HARDCODED HOME PINCH TIMER (IMMUNE TO HUB SETTINGS) ----------
+      const HOME_PINCH_HOLD_MS = 1800; // Locked at 1.8s inside HoloString app
+
+      // ---------- SHARED THEME & APP SETTINGS ----------
+      const HUB_STORAGE_KEY = 'holohub_settings';
+      const STR_STORAGE_KEY = 'holostring_settings';
+
+      const THEMES = [
+        { key: 'cyan',   primary: '#22d3ee', secondary: '#38bdf8', pRgb: [34, 211, 238],  sRgb: [56, 189, 248] },
+        { key: 'gold',   primary: '#f59e0b', secondary: '#fde047', pRgb: [245, 158, 11],  sRgb: [253, 224, 71] },
+        { key: 'violet', primary: '#c084fc', secondary: '#f472b6', pRgb: [192, 132, 252], sRgb: [244, 114, 182] }
+      ];
+
+      function readJSON(key) {
+        try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) { return {}; }
+      }
+
+      const hubCfg = readJSON(HUB_STORAGE_KEY);
+      const savedStr = readJSON(STR_STORAGE_KEY);
+
+      const settings = {
+        themeIdx: (typeof hubCfg.themeIdx === 'number' && THEMES[hubCfg.themeIdx]) ? hubCfg.themeIdx : 0,
+        volume: typeof hubCfg.volume === 'number' ? hubCfg.volume : (savedStr.volume ?? 75),
+        facingMode: savedStr.facingMode || hubCfg.facingMode || 'user',
+        camBrightness: typeof hubCfg.camBrightness === 'number' ? hubCfg.camBrightness : 50,
+        haptics: savedStr.haptics ?? (hubCfg.haptics ?? true),
+        batterySaver: !!hubCfg.batterySaver,
+        preset: savedStr.preset || 'harp',
+        scale: savedStr.scale || 'majorPent',
+        pinchSensitivity: savedStr.pinchSensitivity ?? 5,
+        mode: savedStr.mode || 'hand',
+        locked: !!savedStr.locked,
+        showMarkers: savedStr.showMarkers ?? true
+      };
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STR_STORAGE_KEY, JSON.stringify({
+            volume: settings.volume,
+            facingMode: settings.facingMode,
+            haptics: settings.haptics,
+            preset: settings.preset,
+            scale: settings.scale,
+            pinchSensitivity: settings.pinchSensitivity,
+            mode: settings.mode,
+            locked: settings.locked,
+            showMarkers: settings.showMarkers
+          }));
+          // Sync volume back to shared Hub settings without touching holdSpeedIdx
+          const latestHub = readJSON(HUB_STORAGE_KEY);
+          latestHub.volume = settings.volume;
+          localStorage.setItem(HUB_STORAGE_KEY, JSON.stringify(latestHub));
+        } catch (_) {}
+      }
+
+      function getTheme() { return THEMES[settings.themeIdx] || THEMES[0]; }
+      function rgba(rgb, a) { return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`; }
+
+      function applyThemeCSS() {
+        const th = getTheme();
+        document.documentElement.style.setProperty('--primary', th.primary);
+        document.documentElement.style.setProperty('--secondary', th.secondary);
+        document.documentElement.style.setProperty('--border', rgba(th.pRgb, 0.34));
+        document.documentElement.style.setProperty('--glow', rgba(th.pRgb, 0.16));
+      }
+
+      // ---------- SYNTH PRESETS & SCALES ----------
+      const PRESETS = {
+        harp:  { name: 'Holo Harp',     short: 'Holo Harp' },
+        pluck: { name: 'Cyber Pluck',   short: 'Cyber Pluck' },
+        cello: { name: 'Quantum Cello', short: 'Quantum Cello' },
+        bell:  { name: 'Neon Bell',     short: 'Neon Bell' }
+      };
+
+      const SCALES = {
+        majorPent: { name: 'Major Pent',  intervals: [0, 2, 4, 7, 9] },
+        minorPent: { name: 'Minor Pent',  intervals: [0, 3, 5, 7, 10] },
+        lydian:    { name: 'Lydian',      intervals: [0, 2, 4, 6, 7, 9, 11] },
+        fretless:  { name: 'Fretless',    intervals: null }
+      };
+
       // ---------- DOM ----------
       const video = document.getElementById('video');
       const canvas = document.getElementById('canvas');
       const ctx = canvas.getContext('2d');
       const statusDot = document.getElementById('statusDot');
       const statusText = document.getElementById('statusText');
-      const countPill = document.getElementById('countPill');
-      const notePill = document.getElementById('notePill');
       const soundBtn = document.getElementById('soundBtn');
-      const camBanner = document.getElementById('camBanner');
-      const camBannerTitle = document.getElementById('camBannerTitle');
-      const camBannerMsg = document.getElementById('camBannerMsg');
-      const retryCamBtn = document.getElementById('retryCamBtn');
-      const useTouchBtn = document.getElementById('useTouchBtn');
       const edgeHandle = document.getElementById('edgeHandle');
       const backdrop = document.getElementById('backdrop');
       const drawer = document.getElementById('drawer');
       const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+      const presetGrid = document.getElementById('presetGrid');
+      const presetVal = document.getElementById('presetVal');
+      const scaleGrid = document.getElementById('scaleGrid');
+      const scaleVal = document.getElementById('scaleVal');
+      const pinchSensSlider = document.getElementById('pinchSensSlider');
+      const pinchSensVal = document.getElementById('pinchSensVal');
+      const volSlider = document.getElementById('volSlider');
+      const volVal = document.getElementById('volVal');
       const modeHandBtn = document.getElementById('modeHandBtn');
       const modeTouchBtn = document.getElementById('modeTouchBtn');
       const modeBadge = document.getElementById('modeBadge');
       const flipCamBtn = document.getElementById('flipCamBtn');
-      const scaleSelect = document.getElementById('scaleSelect');
-      const synthSelect = document.getElementById('synthSelect');
-      const sensSlider = document.getElementById('sensSlider');
-      const sensVal = document.getElementById('sensVal');
-      const delDistSlider = document.getElementById('delDistSlider');
-      const delDistVal = document.getElementById('delDistVal');
-      const hitZonesToggle = document.getElementById('hitZonesToggle');
-      const addStrBtn = document.getElementById('addStrBtn');
-      const resetStrBtn = document.getElementById('resetStrBtn');
-      const clearStrBtn = document.getElementById('clearStrBtn');
-      const bottomHint = document.getElementById('bottomHint');
+      const lockStringsToggle = document.getElementById('lockStringsToggle');
+      const markersToggle = document.getElementById('markersToggle');
+      const hapticsToggle = document.getElementById('hapticsToggle');
+      const resetStringsBtn = document.getElementById('resetStringsBtn');
+      const clearStringsBtn = document.getElementById('clearStringsBtn');
 
-      // ---------- CONFIG & STATE ----------
-      const SCALES = {
-        majorPent: [0, 2, 4, 7, 9],
-        minorPent: [0, 3, 5, 7, 10],
-        major: [0, 2, 4, 5, 7, 9, 11],
-        minor: [0, 2, 3, 5, 7, 8, 10],
-        lydian: [0, 2, 4, 6, 7, 9, 11],
-        fretless: null
-      };
-      const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-      // Tuned stability & edge-rejection thresholds
-      const DELETE_HOLD_SEC = 0.45;
-      const PINCH_ENTER_RATIO = 0.34;
-      const PINCH_EXIT_RATIO = 0.48;
-      const PINCH_ENTER_DEBOUNCE_MS = 55;
-      const PINCH_GRACE_MS = 140;
-      const EDGE_PINCH_RELEASE_MS = 75;   // drops pinch quickly if thumb/index leaves display
-      const FINGER_EDGE_STABLE_MS = 80;   // requires both tips in-view for 80ms before pinching
-      const HAND_WARMUP_MS = 90;
-      const CREATE_CONFIRM_SEC = 0.12;
-      const MIN_TWO_HAND_PALM_DIST = 60;
-      const MIN_HAND_SCORE = 0.65;
-      const MIN_SCALE_VIDEO_PX = 22;
-
-      const settings = {
-        mode: 'hand',
-        facingMode: 'user',
-        scale: 'majorPent',
-        synth: 'harp',
-        sensitivity: 6,
-        deleteDist: 75,
-        showHitZones: true
-      };
-
-      let cw = window.innerWidth;
-      let ch = window.innerHeight;
-      let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      let strings = [];
-      let nextStringId = 1;
-      let sparks = [];
-      let rings = [];
-      let createPreview = null;
-      let handCreateHoldSec = 0;
-      let wallGlowAlpha = 0;
-
-      const handActors = new Map();
-      const touchActors = new Map();
-      let nextHandUid = 1;
-      let liveHandCount = 0;
-      let lastHandFrameTime = 0;
-
-      let stream = null;
-      let handsDetector = null;
-      let cameraReady = false;
-      let isSendingFrame = false;
-
-      function smoothCoord(prev, next, motionDist, slowAlpha = 0.28, fastAlpha = 0.78) {
-        const t = Math.min(1, motionDist / 28);
-        const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
-        return prev + (next - prev) * alpha;
-      }
-
-      // ---------- VISIBILITY & EDGE HELPERS ----------
-      function isLandmarkInCamera(lm, margin = 0.025) {
-        return lm.x >= margin && lm.x <= 1 - margin && lm.y >= margin && lm.y <= 1 - margin;
-      }
-
-      function isPointInDisplay(pt, pxMargin = 8) {
-        return pt.x >= pxMargin && pt.x <= cw - pxMargin && pt.y >= pxMargin && pt.y <= ch - pxMargin;
-      }
-
-      function getSafeBounds() {
-        const left = 26;
-        const right = Math.max(left + 60, cw - 34);
-        const top = 66;
-        const bottom = Math.max(top + 60, ch - 54);
-        return { left, right, top, bottom };
-      }
-
-      function clampPoint(x, y) {
-        const b = getSafeBounds();
-        const cx = Math.max(b.left, Math.min(b.right, x));
-        const cy = Math.max(b.top, Math.min(b.bottom, y));
-        const hit = Math.abs(cx - x) > 0.5 || Math.abs(cy - y) > 0.5;
-        return { x: cx, y: cy, hit };
-      }
-
-      function clampStringToBounds(s) {
-        const a = clampPoint(s.ax, s.ay);
-        const b = clampPoint(s.bx, s.by);
-        s.ax = a.x; s.ay = a.y;
-        s.bx = b.x; s.by = b.y;
-        return a.hit || b.hit;
-      }
-
-      // ---------- AUDIO ENGINE ----------
+      // ---------- AUDIO ENGINE (4 SYNTH PRESETS) ----------
       let audioCtx = null;
       let masterGain = null;
 
@@ -660,13 +501,9 @@
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AC();
-          const comp = audioCtx.createDynamicsCompressor();
-          comp.threshold.value = -14;
-          comp.ratio.value = 6;
           masterGain = audioCtx.createGain();
-          masterGain.gain.value = 0.72;
-          masterGain.connect(comp);
-          comp.connect(audioCtx.destination);
+          masterGain.gain.value = settings.volume / 100;
+          masterGain.connect(audioCtx.destination);
         }
         if (audioCtx.state === 'suspended') {
           audioCtx.resume().then(updateSoundBtn).catch(() => {});
@@ -676,351 +513,377 @@
       }
 
       function updateSoundBtn() {
-        if (audioCtx && audioCtx.state === 'running') {
-          soundBtn.classList.add('hidden');
-        } else {
-          soundBtn.classList.remove('hidden');
-        }
+        if (audioCtx && audioCtx.state === 'running') soundBtn.classList.add('hidden');
+        else soundBtn.classList.remove('hidden');
       }
 
       ['pointerdown', 'touchstart', 'click'].forEach(evt => {
         window.addEventListener(evt, ensureAudio, { passive: true });
       });
-      soundBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        ensureAudio();
-      });
+      soundBtn.addEventListener('click', (e) => { e.stopPropagation(); ensureAudio(); });
 
-      function lengthToPitch(lenPx) {
-        const minLen = 70;
-        const maxLen = Math.min(cw, ch) * 0.88;
-        const t = Math.max(0, Math.min(1, (lenPx - minLen) / Math.max(120, maxLen - minLen)));
-        const rawMidi = 84 - t * 36;
-        const intervals = SCALES[settings.scale];
-        let midi = rawMidi;
-
-        if (intervals) {
-          const oct = Math.floor(rawMidi / 12);
-          const rem = rawMidi - oct * 12;
-          let best = intervals[0];
-          let bestDiff = 99;
-          for (const iv of intervals) {
-            const diff = Math.abs(iv - rem);
-            if (diff < bestDiff) { bestDiff = diff; best = iv; }
-          }
-          if (Math.abs(12 - rem) < bestDiff) {
-            midi = (oct + 1) * 12;
-          } else {
-            midi = oct * 12 + best;
-          }
-        }
-
-        const freq = 440 * Math.pow(2, (midi - 69) / 12);
-        const rounded = Math.round(midi);
-        const name = NOTE_NAMES[((rounded % 12) + 12) % 12] + (Math.floor(rounded / 12) - 1);
-        return { midi: rounded, freq, name };
+      function vibrate(pattern) {
+        if (!settings.haptics || !navigator.vibrate) return;
+        try { navigator.vibrate(pattern); } catch (_) {}
       }
 
-      function playNote(freq, velocity = 0.75) {
-        ensureAudio();
-        if (!audioCtx || audioCtx.state !== 'running') return;
+      function playUiTone(f1, f2, dur = 0.14, vol = 0.14, type = 'sine') {
+        if (!audioCtx || audioCtx.state !== 'running' || settings.volume <= 0) return;
         const now = audioCtx.currentTime;
-        const v = Math.max(0.18, Math.min(1, velocity));
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(vol, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        osc.connect(g); g.connect(masterGain);
+        osc.start(now); osc.stop(now + dur + 0.02);
+      }
 
-        const gain = audioCtx.createGain();
-        gain.connect(masterGain);
+      function computeStringFreq(str, hitT) {
+        const len = Math.hypot(str.x2 - str.x1, str.y2 - str.y1);
+        const maxRef = Math.min(cw, ch) * 0.85;
+        const minRef = 75;
+        // Shorter string -> higher pitch; longer string -> deeper pitch
+        const norm = 1 - Math.max(0, Math.min(1, (len - minRef) / Math.max(120, maxRef - minRef)));
+        // Subtle pitch inflection depending on where along the string you pluck
+        const edgeBonus = Math.abs(hitT - 0.5) * 0.12;
+        const baseMidi = 48 + (norm + edgeBonus) * 28; // C3 to ~E5
 
-        if (settings.synth === 'harp') {
+        const scaleObj = SCALES[settings.scale] || SCALES.majorPent;
+        if (!scaleObj.intervals) {
+          // Fretless continuous pitch
+          return 440 * Math.pow(2, (baseMidi - 69) / 12);
+        }
+
+        // Quantize to nearest note in selected scale
+        const intervals = scaleObj.intervals;
+        const octave = Math.floor(baseMidi / 12);
+        const rem = baseMidi - octave * 12;
+        let bestNote = intervals[0];
+        let bestDist = 99;
+        for (const iv of intervals) {
+          const d = Math.abs(rem - iv);
+          if (d < bestDist) { bestDist = d; bestNote = iv; }
+        }
+        const quantMidi = octave * 12 + bestNote;
+        return 440 * Math.pow(2, (quantMidi - 69) / 12);
+      }
+
+      function playStringNote(freq, velocity = 1) {
+        if (!audioCtx || audioCtx.state !== 'running' || settings.volume <= 0) return;
+        const now = audioCtx.currentTime;
+        const vel = Math.max(0.35, Math.min(1, velocity));
+        const preset = settings.preset;
+
+        if (preset === 'harp') {
           const osc1 = audioCtx.createOscillator();
           const osc2 = audioCtx.createOscillator();
           const filter = audioCtx.createBiquadFilter();
+          const g = audioCtx.createGain();
           osc1.type = 'triangle';
           osc2.type = 'sine';
           osc1.frequency.setValueAtTime(freq, now);
           osc2.frequency.setValueAtTime(freq * 2, now);
-
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(Math.min(6000, freq * 7), now);
-          filter.frequency.exponentialRampToValueAtTime(Math.max(300, freq * 1.4), now + 1.4);
+          filter.frequency.setValueAtTime(Math.min(6000, freq * 8), now);
+          filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 2.2), now + 1.1);
+
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.24 * vel, now + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 1.45);
 
           const g2 = audioCtx.createGain();
-          g2.gain.value = 0.24;
+          g2.gain.value = 0.25;
           osc1.connect(filter);
-          osc2.connect(g2);
-          g2.connect(filter);
-          filter.connect(gain);
-
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.36 * v, now + 0.012);
-          gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.85);
-
+          osc2.connect(g2); g2.connect(filter);
+          filter.connect(g); g.connect(masterGain);
           osc1.start(now); osc2.start(now);
-          osc1.stop(now + 1.9); osc2.stop(now + 1.9);
-        } else if (settings.synth === 'cyber') {
+          osc1.stop(now + 1.5); osc2.stop(now + 1.5);
+        } else if (preset === 'pluck') {
           const osc = audioCtx.createOscillator();
           const filter = audioCtx.createBiquadFilter();
+          const g = audioCtx.createGain();
           osc.type = 'sawtooth';
           osc.frequency.setValueAtTime(freq, now);
-
           filter.type = 'lowpass';
-          filter.Q.value = 5;
-          filter.frequency.setValueAtTime(Math.min(7000, freq * 9), now);
-          filter.frequency.exponentialRampToValueAtTime(Math.max(220, freq * 1.2), now + 0.55);
+          filter.Q.value = 5.5;
+          filter.frequency.setValueAtTime(Math.min(7200, freq * 11), now);
+          filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 1.4), now + 0.34);
 
-          osc.connect(filter);
-          filter.connect(gain);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.22 * vel, now + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.65);
 
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.28 * v, now + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.95);
-
-          osc.start(now);
-          osc.stop(now + 1.0);
-        } else if (settings.synth === 'cello') {
+          osc.connect(filter); filter.connect(g); g.connect(masterGain);
+          osc.start(now); osc.stop(now + 0.7);
+        } else if (preset === 'cello') {
           const osc1 = audioCtx.createOscillator();
           const osc2 = audioCtx.createOscillator();
           const filter = audioCtx.createBiquadFilter();
+          const g = audioCtx.createGain();
           osc1.type = 'sawtooth';
           osc2.type = 'triangle';
-          osc1.frequency.setValueAtTime(freq * 0.997, now);
-          osc2.frequency.setValueAtTime(freq * 1.003, now);
-
+          osc1.frequency.setValueAtTime(freq * 0.5, now);
+          osc2.frequency.setValueAtTime(freq * 0.503, now);
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(freq * 3.2, now);
+          filter.frequency.setValueAtTime(Math.min(2400, freq * 3.5), now);
 
-          osc1.connect(filter);
-          osc2.connect(filter);
-          filter.connect(gain);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.24 * vel, now + 0.14);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 1.85);
 
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.24 * v, now + 0.14);
-          gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.2);
-
+          osc1.connect(filter); osc2.connect(filter);
+          filter.connect(g); g.connect(masterGain);
           osc1.start(now); osc2.start(now);
-          osc1.stop(now + 2.25); osc2.stop(now + 2.25);
+          osc1.stop(now + 1.9); osc2.stop(now + 1.9);
         } else {
-          const carrier = audioCtx.createOscillator();
-          const mod = audioCtx.createOscillator();
-          const modGain = audioCtx.createGain();
-          carrier.type = 'sine';
-          mod.type = 'sine';
-          carrier.frequency.setValueAtTime(freq, now);
-          mod.frequency.setValueAtTime(freq * 2.756, now);
-          modGain.gain.setValueAtTime(freq * 1.8 * v, now);
-          modGain.gain.exponentialRampToValueAtTime(1, now + 1.2);
-
-          mod.connect(modGain);
-          modGain.connect(carrier.frequency);
-          carrier.connect(gain);
-
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.32 * v, now + 0.006);
-          gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.1);
-
-          carrier.start(now); mod.start(now);
-          carrier.stop(now + 2.15); mod.stop(now + 2.15);
+          // Neon Bell (metallic harmonic partials)
+          const ratios = [1, 2.756, 5.404];
+          const amps = [0.22, 0.10, 0.05];
+          const durs = [1.7, 1.0, 0.55];
+          ratios.forEach((r, i) => {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq * r, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(amps[i] * vel, now + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + durs[i]);
+            osc.connect(g); g.connect(masterGain);
+            osc.start(now); osc.stop(now + durs[i] + 0.04);
+          });
         }
       }
 
-      function playTick(freq) {
-        if (!audioCtx || audioCtx.state !== 'running') return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        g.gain.setValueAtTime(0.045, now);
-        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
-        osc.connect(g); g.connect(masterGain);
-        osc.start(now); osc.stop(now + 0.05);
+      // ---------- MINI 3D ORB GEOMETRY (FOR TOP-LEFT CORNER HOME BUTTON) ----------
+      function qFromAxisAngle(ax, ay, az, angle) {
+        const len = Math.hypot(ax, ay, az) || 1;
+        const half = angle * 0.5;
+        const s = Math.sin(half) / len;
+        return [ax * s, ay * s, az * s, Math.cos(half)];
       }
-
-      function playDeleteSfx() {
-        ensureAudio();
-        if (!audioCtx || audioCtx.state !== 'running') return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(95, now + 0.24);
-        g.gain.setValueAtTime(0.18, now);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
-        osc.connect(g); g.connect(masterGain);
-        osc.start(now); osc.stop(now + 0.27);
+      function qMul(a, b) {
+        return [
+          a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+          a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+          a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+          a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]
+        ];
       }
-
-      function playCreateSfx(freq) {
-        ensureAudio();
-        if (!audioCtx || audioCtx.state !== 'running') return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq * 0.75, now);
-        osc.frequency.exponentialRampToValueAtTime(freq, now + 0.14);
-        g.gain.setValueAtTime(0.14, now);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.35);
-        osc.connect(g); g.connect(masterGain);
-        osc.start(now); osc.stop(now + 0.36);
+      function qNorm(q) {
+        const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+        return [q[0]/l, q[1]/l, q[2]/l, q[3]/l];
       }
-
-      function vibrate(pattern) {
-        if (navigator.vibrate) {
-          try { navigator.vibrate(pattern); } catch (_) {}
-        }
+      function qRotateVec(q, vx, vy, vz) {
+        const qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+        const tx =  qw * vx + qy * vz - qz * vy;
+        const ty =  qw * vy + qz * vx - qx * vz;
+        const tz =  qw * vz + qx * vy - qy * vx;
+        const tw = -qx * vx - qy * vy - qz * vz;
+        return [
+          tx * qw - tw * qx - ty * qz + tz * qy,
+          ty * qw - tw * qy - tz * qx + tx * qz,
+          tz * qw - tw * qz - tx * qy + ty * qx
+        ];
       }
-
-      // ---------- STRINGS ----------
-      function createString(ax, ay, bx, by, hueOffset = 0) {
-        const ca = clampPoint(ax, ay);
-        const cb = clampPoint(bx, by);
-        const len = Math.hypot(cb.x - ca.x, cb.y - ca.y);
-        const pitch = lengthToPitch(len);
-        const s = {
-          id: nextStringId++,
-          ax: ca.x, ay: ca.y,
-          bx: cb.x, by: cb.y,
-          amp: 0,
-          phase: 0,
-          glow: 0,
-          hue: (190 + hueOffset * 38) % 360,
-          lastMidi: pitch.midi,
-          cooldowns: new Map(),
-          singleGrabEnd: null,
-          singleGrabActor: null,
-          pivotLen: null,
-          bothGrabbed: false,
-          inDeleteZone: false,
-          deleteTimer: 0,
-          deleteProgress: 0
+      function buildMiniOrb() {
+        const t = (1 + Math.sqrt(5)) / 2;
+        const verts = [
+          [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+          [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+          [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+        ].map(([x, y, z]) => { const l = Math.hypot(x, y, z); return [x/l, y/l, z/l]; });
+        let faces = [
+          [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+          [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+          [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+          [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+        ];
+        const cache = new Map();
+        const mid = (a, b) => {
+          const k = a < b ? `${a}_${b}` : `${b}_${a}`;
+          if (cache.has(k)) return cache.get(k);
+          const mx = (verts[a][0] + verts[b][0]) * 0.5;
+          const my = (verts[a][1] + verts[b][1]) * 0.5;
+          const mz = (verts[a][2] + verts[b][2]) * 0.5;
+          const l = Math.hypot(mx, my, mz) || 1;
+          const idx = verts.length;
+          verts.push([mx/l, my/l, mz/l]);
+          cache.set(k, idx);
+          return idx;
         };
-        strings.push(s);
-        updateCountPill();
-        return s;
-      }
-
-      function resetStarterStrings() {
-        strings = [];
-        const b = getSafeBounds();
-        const cx = (b.left + b.right) * 0.5;
-        const safeW = b.right - b.left;
-        const safeH = b.bottom - b.top;
-        const spanBase = Math.min(safeW * 0.86, 340);
-
-        createString(cx - spanBase * 0.30, b.top + safeH * 0.24, cx + spanBase * 0.30, b.top + safeH * 0.24, 0);
-        createString(cx - spanBase * 0.40, b.top + safeH * 0.50, cx + spanBase * 0.40, b.top + safeH * 0.50, 1);
-        createString(cx - spanBase * 0.48, b.top + safeH * 0.76, cx + spanBase * 0.48, b.top + safeH * 0.76, 2);
-      }
-
-      function addRandomString() {
-        const b = getSafeBounds();
-        const safeW = b.right - b.left;
-        const safeH = b.bottom - b.top;
-        const cx = b.left + safeW * (0.35 + Math.random() * 0.30);
-        const cy = b.top + safeH * (0.20 + Math.random() * 0.60);
-        const half = Math.min(safeW * 0.40, 85 + Math.random() * 75);
-        const angle = (Math.random() - 0.5) * 0.4;
-        const dx = Math.cos(angle) * half;
-        const dy = Math.sin(angle) * half;
-        const s = createString(cx - dx, cy - dy, cx + dx, cy + dy, strings.length);
-        const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
-        playCreateSfx(lengthToPitch(len).freq);
-        const mx = (s.ax + s.bx) * 0.5;
-        const my = (s.ay + s.by) * 0.5;
-        spawnSparks(mx, my, '#10b981', 14);
-        pluckString(s, mx, my, 0.55);
-      }
-
-      function deleteString(s) {
-        const mx = (s.ax + s.bx) * 0.5;
-        const my = (s.ay + s.by) * 0.5;
-        spawnSparks(mx, my, '#ef4444', 28);
-        rings.push({ x: mx, y: my, r: 10, maxR: 95, alpha: 0.9, color: '#ef4444' });
-        playDeleteSfx();
-        vibrate([18, 28, 24]);
-        strings = strings.filter(item => item.id !== s.id);
-        for (const actor of getAllActors()) {
-          if (actor.grab && actor.grab.type === 'endpoint' && actor.grab.stringId === s.id) {
-            actor.grab = { type: 'consumed' };
+        const next = [];
+        for (const [a, b, c] of faces) {
+          const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+          next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+        }
+        faces = next;
+        const edgeSet = new Set();
+        const edges = [];
+        for (const [a, b, c] of faces) {
+          for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+            const k = u < v ? `${u}_${v}` : `${v}_${u}`;
+            if (!edgeSet.has(k)) { edgeSet.add(k); edges.push([u, v]); }
           }
         }
-        updateCountPill();
+        return { verts, edges };
       }
 
-      function updateCountPill() {
-        countPill.textContent = `${strings.length} String${strings.length === 1 ? '' : 's'}`;
+      const miniShell = buildMiniOrb();
+      let miniQuat = qFromAxisAngle(0.25, 1, 0.12, 0.2);
+
+      // ---------- CORNER HOME BUTTON STATE (STRICT 1.8s PINCH HOLD) ----------
+      let cw = window.innerWidth;
+      let ch = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const homePinch = {
+        active: false,
+        sourceId: null,
+        startAt: 0,
+        progress: 0,
+        warping: false,
+        warpRing: 0
+      };
+
+      function getHomeButton() {
+        return { x: 46, y: 48, r: 28 };
       }
 
-      function pluckString(s, hitX, hitY, strength = 0.75) {
-        const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
-        const pitch = lengthToPitch(len);
-        const clamped = Math.max(0.25, Math.min(1, strength));
-        s.amp = Math.max(s.amp, 12 + clamped * 24);
-        s.glow = 1;
-        playNote(pitch.freq, clamped);
-        notePill.textContent = pitch.name;
-        vibrate(10);
-        spawnSparks(hitX, hitY, `hsl(${s.hue}, 95%, 65%)`, 14);
-        rings.push({ x: hitX, y: hitY, r: 8, maxR: 52 + clamped * 38, alpha: 0.85, color: `hsl(${s.hue}, 95%, 65%)` });
+      function triggerReturnHome() {
+        if (homePinch.warping) return;
+        homePinch.warping = true;
+        homePinch.warpRing = 1;
+        playUiTone(340, 720, 0.22, 0.18, 'sine');
+        vibrate([18, 25, 22]);
+        setTimeout(() => {
+          window.location.href = 'index.html';
+        }, 260);
       }
 
-      function spawnSparks(x, y, color, count = 12) {
+      // ---------- STRINGS, SPARKS & INTERACTION STATE ----------
+      let strings = [];
+      let nextStrId = 1;
+      const sparks = [];
+
+      // Endpoint grabs: sourceId -> { strId, end: 1|2, collapseStartAt: 0 }
+      const endGrabs = new Map();
+
+      // Two-hand pinch-to-create state
+      const creator = {
+        active: false,
+        idA: null,
+        idB: null,
+        x1: 0, y1: 0,
+        x2: 0, y2: 0
+      };
+
+      function spawnStarterHarp() {
+        strings = [];
+        endGrabs.clear();
+        const padX = Math.max(54, cw * 0.14);
+        const startY = ch * 0.30;
+        const stepY = (ch * 0.44) / 3;
+        for (let i = 0; i < 4; i++) {
+          const inset = i * Math.min(24, cw * 0.045);
+          strings.push({
+            id: nextStrId++,
+            x1: padX + inset,
+            y1: startY + i * stepY,
+            x2: cw - padX - inset,
+            y2: startY + i * stepY,
+            vibAmp: 0,
+            vibPhase: 0,
+            vibPos: 0.5,
+            glow: 0,
+            lastPluckAt: 0
+          });
+        }
+      }
+
+      function spawnSparks(x, y, count = 14, color = '#22d3ee') {
         for (let i = 0; i < count; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spd = 55 + Math.random() * 190;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 55 + Math.random() * 145;
           sparks.push({
             x, y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0.35 + Math.random() * 0.35,
-            maxLife: 0.7,
-            size: 1.8 + Math.random() * 2.5,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 1,
             color
           });
         }
       }
 
-      // ---------- GEOMETRY HELPERS ----------
-      function segIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
-        const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-        if (Math.abs(d) < 1e-6) return null;
-        const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / d;
-        const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / d;
-        if (t >= 0 && t <= 1 && u >= 0.08 && u <= 0.92) {
-          return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
+      function deleteString(strId, cx, cy) {
+        strings = strings.filter(s => s.id !== strId);
+        for (const [src, g] of endGrabs.entries()) {
+          if (g.strId === strId) endGrabs.delete(src);
+        }
+        spawnSparks(cx, cy, 22, '#f43f5e');
+        playUiTone(280, 95, 0.18, 0.16, 'triangle');
+        vibrate([16, 22, 16]);
+      }
+
+      // Segment intersection helper for flick-to-pluck
+      function segIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+        const rX = bx - ax, rY = by - ay;
+        const sX = dx - cx, sY = dy - cy;
+        const denom = rX * sY - rY * sX;
+        if (Math.abs(denom) < 1e-6) return null;
+        const t = ((cx - ax) * sY - (cy - ay) * sX) / denom;
+        const u = ((cx - ax) * rY - (cy - ay) * rX) / denom;
+        if (t >= 0 && t <= 1 && u >= 0.04 && u <= 0.96) {
+          return { t, u, x: cx + u * sX, y: cy + u * sY };
         }
         return null;
       }
 
-      function distToSegment(px, py, ax, ay, bx, by) {
-        const dx = bx - ax, dy = by - ay;
-        const len2 = dx * dx + dy * dy || 1;
-        let t = ((px - ax) * dx + (py - ay) * dy) / len2;
-        t = Math.max(0.08, Math.min(0.92, t));
-        const cx = ax + t * dx, cy = ay + t * dy;
-        return { dist: Math.hypot(px - cx, py - cy), x: cx, y: cy };
+      function pluckString(str, hitT, speedPx, now) {
+        if (now - str.lastPluckAt < 110) return;
+        str.lastPluckAt = now;
+        const vel = Math.min(1, 0.4 + speedPx / 38);
+        str.vibAmp = Math.min(28, 10 + speedPx * 0.45);
+        str.vibPhase = 0;
+        str.vibPos = hitT;
+        str.glow = 1;
+        const freq = computeStringFreq(str, hitT);
+        playStringNote(freq, vel);
+        vibrate(8);
+        const hx = str.x1 + (str.x2 - str.x1) * hitT;
+        const hy = str.y1 + (str.y2 - str.y1) * hitT;
+        spawnSparks(hx, hy, 8, getTheme().primary);
       }
 
-      // ---------- CAMERA & MEDIAPIPE ----------
-      function getVideoTransform() {
-        const vw = video.videoWidth || 640;
-        const vh = video.videoHeight || 480;
-        const scale = Math.max(cw / vw, ch / vh);
-        const drawW = vw * scale;
-        const drawH = vh * scale;
-        const offsetX = (cw - drawW) * 0.5;
-        const offsetY = (ch - drawH) * 0.5;
-        return { vw, vh, scale, drawW, drawH, offsetX, offsetY };
-      }
+      // ---------- HAND TRACKING (STRICTLY NO PALM RECOGNITION — PINCH & FLICK ONLY) ----------
+      const PINCH_ENTER_DEBOUNCE_MS = 50;
+      const PINCH_GRACE_MS = 155;
+      const EDGE_PINCH_RELEASE_MS = 75;
+      const FINGER_EDGE_STABLE_MS = 65;
+      const HAND_WARMUP_MS = 80;
+      const MIN_HAND_SCORE = 0.68;
+      const MIN_SCALE_VIDEO_PX = 24;
 
-      function mapLandmark(lm, tr) {
-        const mirrored = settings.facingMode === 'user';
-        const nx = mirrored ? (1 - lm.x) : lm.x;
-        return {
-          x: tr.offsetX + nx * tr.drawW,
-          y: tr.offsetY + lm.y * tr.drawH
-        };
+      const handActors = new Map();
+      let nextHandUid = 1;
+      const activeTouches = new Map();
+
+      let stream = null;
+      let handsDetector = null;
+      let cameraReady = false;
+      let isSendingFrame = false;
+      let lastTrackerSendAt = 0;
+      let cameraAttemptId = 0;
+
+      function getPinchThresholds() {
+        // Sensitivity 1 (tight) -> 10 (easy)
+        const s = (settings.pinchSensitivity - 5) * 0.018;
+        const enter = Math.max(0.24, Math.min(0.42, 0.32 + s));
+        const exit = enter + 0.14;
+        return { enter, exit };
       }
 
       function setStatus(type, msg) {
@@ -1028,112 +891,102 @@
         statusText.textContent = msg;
       }
 
-      function showCamBanner(title, msg) {
-        camBannerTitle.textContent = title;
-        camBannerMsg.textContent = msg;
-        camBanner.classList.remove('hidden');
+      function smoothCoord(prev, next, motionDist, slowAlpha = 0.32, fastAlpha = 0.86) {
+        const t = Math.min(1, motionDist / 26);
+        const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
+        return prev + (next - prev) * alpha;
       }
 
-      function hideCamBanner() {
-        camBanner.classList.add('hidden');
+      function isLandmarkInCamera(lm, margin = 0.025) {
+        return lm.x >= margin && lm.x <= 1 - margin && lm.y >= margin && lm.y <= 1 - margin;
       }
 
-      function cancelHandCreation() {
-        handCreateHoldSec = 0;
-        if (createPreview && createPreview.kind === 'hand') {
-          createPreview = null;
-        }
-        for (const a of handActors.values()) {
-          if (a.grab && a.grab.type === 'create') {
-            a.grab = { type: 'consumed' };
-          }
-        }
+      function isPointInDisplay(pt, pxMargin = 8) {
+        return pt.x >= pxMargin && pt.x <= cw - pxMargin && pt.y >= pxMargin && pt.y <= ch - pxMargin;
+      }
+
+      function getVideoTransform() {
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        const scale = Math.max(cw / vw, ch / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        return { vw, vh, scale, drawW, drawH, offsetX: (cw - drawW) * 0.5, offsetY: (ch - drawH) * 0.5 };
+      }
+
+      function mapLandmark(lm, tr) {
+        const mirrored = settings.facingMode === 'user';
+        const nx = mirrored ? (1 - lm.x) : lm.x;
+        return { x: tr.offsetX + nx * tr.drawW, y: tr.offsetY + lm.y * tr.drawH };
       }
 
       function stopCamera() {
         cameraReady = false;
-        liveHandCount = 0;
-        cancelHandCreation();
+        isSendingFrame = false;
         if (stream) {
           stream.getTracks().forEach(t => t.stop());
           stream = null;
         }
         video.srcObject = null;
         handActors.clear();
+        endGrabs.clear();
+        creator.active = false;
       }
 
       async function startCamera() {
+        const myAttempt = ++cameraAttemptId;
         stopCamera();
-        hideCamBanner();
-
         if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setStatus('err', 'Camera Blocked');
-          showCamBanner(
-            'HTTPS Required for Camera',
-            'Mobile Chrome blocks webcam access on local files. Open this page over HTTPS (GitHub Pages) or switch to Touch Mode.'
-          );
+          setStatus('warn', 'TOUCH');
           return;
         }
-
-        setStatus('warn', 'Starting Camera...');
+        setStatus('warn', 'CAM...');
         try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: settings.facingMode },
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            },
+          const newStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: settings.facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
             audio: false
           });
+          if (myAttempt !== cameraAttemptId) {
+            newStream.getTracks().forEach(t => t.stop());
+            return;
+          }
+          stream = newStream;
           video.srcObject = stream;
           await video.play();
+          if (myAttempt !== cameraAttemptId) return;
           cameraReady = true;
 
           if (!handsDetector) {
             if (typeof Hands === 'undefined') {
-              setStatus('err', 'Tracker Offline');
-              showCamBanner(
-                'Hand Tracker Could Not Load',
-                'MediaPipe Hands needs an internet connection to load. Check your signal or use Touch Mode.'
-              );
+              setStatus('err', 'OFFLINE');
               return;
             }
-            setStatus('warn', 'Loading Hand AI...');
             handsDetector = new Hands({
               locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
             });
             handsDetector.setOptions({
               maxNumHands: 2,
-              modelComplexity: 1,
-              minDetectionConfidence: 0.7,
-              minTrackingConfidence: 0.65
+              modelComplexity: settings.batterySaver ? 0 : 1,
+              minDetectionConfidence: 0.68,
+              minTrackingConfidence: 0.62
             });
             handsDetector.onResults(onHandResults);
           }
-
-          setStatus('ok', 'Hand Tracking Live');
-        } catch (err) {
-          setStatus('err', 'Camera Error');
-          const name = err?.name || 'Error';
-          let msg = err?.message || 'Unable to access camera.';
-          if (name === 'NotAllowedError') {
-            msg = 'Camera permission was denied. Tap the site icon in Chrome’s address bar → Permissions → Allow Camera, then tap Retry.';
-          } else if (name === 'NotReadableError') {
-            msg = 'Camera is currently in use by another app or tab. Close it and tap Retry.';
-          }
-          showCamBanner(`Camera Error (${name})`, msg);
+          setStatus('ok', 'LIVE');
+        } catch (_) {
+          if (myAttempt !== cameraAttemptId) return;
+          setStatus('err', 'NO CAM');
         }
       }
 
       function onHandResults(results) {
         isSendingFrame = false;
         if (settings.mode !== 'hand') return;
-
         const now = performance.now();
-        lastHandFrameTime = now;
         const tr = getVideoTransform();
         const rawList = results.multiHandLandmarks || [];
         const handedness = results.multiHandedness || [];
+        const { enter: pinchEnterRatio, exit: pinchExitRatio } = getPinchThresholds();
 
         const detections = [];
         for (let idx = 0; idx < rawList.length; idx++) {
@@ -1141,23 +994,15 @@
           const score = handedness[idx]?.score ?? 1;
           if (score < MIN_HAND_SCORE) continue;
 
-          // Map all 21 landmarks to screen coordinates & evaluate per-landmark visibility
           const mapped = lm.map(p => mapLandmark(p, tr));
           const lmVisible = lm.map((p, k) => isLandmarkInCamera(p, 0.025) && isPointInDisplay(mapped[k], 6));
 
-          // Keep hand if at least 2 landmarks are genuinely visible inside the display
-          let visCount = 0;
-          let sumX = 0, sumY = 0;
+          let visCount = 0, sumX = 0, sumY = 0;
           for (let k = 0; k < 21; k++) {
-            if (lmVisible[k]) {
-              visCount++;
-              sumX += mapped[k].x;
-              sumY += mapped[k].y;
-            }
+            if (lmVisible[k]) { visCount++; sumX += mapped[k].x; sumY += mapped[k].y; }
           }
-          if (visCount < 2) continue;
+          if (visCount < 4) continue;
 
-          // Edge-safe hand scale (won't blow up if wrist is cropped off-screen)
           const indexBonePx =
             Math.hypot((lm[5].x - lm[6].x) * tr.vw, (lm[5].y - lm[6].y) * tr.vh) +
             Math.hypot((lm[6].x - lm[7].x) * tr.vw, (lm[6].y - lm[7].y) * tr.vh);
@@ -1166,81 +1011,61 @@
 
           let palmPx;
           if (isLandmarkInCamera(lm[0], 0.02) && isLandmarkInCamera(lm[9], 0.02)) {
-            // Clamp wrist-to-mid against index bone length so an edge-stretched wrist never fakes a tiny pinch ratio
             palmPx = Math.max(indexBonePx * 0.85, Math.min(wristToMidPx, Math.max(indexBonePx * 1.9, knuckleSpanPx * 1.65)));
           } else {
             palmPx = Math.max(knuckleSpanPx * 1.25, indexBonePx * 1.3);
           }
           if (palmPx < MIN_SCALE_VIDEO_PX) continue;
 
-          // Visible centroid for stable spatial tracking even at screen edges
-          const anchorX = sumX / visCount;
-          const anchorY = sumY / visCount;
+          const palmX = sumX / visCount;
+          const palmY = sumY / visCount;
+          if (detections.some(d => Math.hypot(d.palmX - palmX, d.palmY - palmY) < 46)) continue;
 
-          const isDuplicate = detections.some(
-            d => Math.hypot(d.palmX - anchorX, d.palmY - anchorY) < 46
-          );
-          if (isDuplicate) continue;
+          // Reject hands hanging downward/resting at bottom edge
+          const midDy = lm[9].y - lm[0].y;
+          const midLen = Math.hypot(lm[9].x - lm[0].x, midDy) || 0.0001;
+          const uprightness = -midDy / midLen;
+          const isHandDown = uprightness < -0.14 || (palmY > ch * 0.89 && uprightness < 0.25);
 
           const thumb = mapped[4];
           const index = mapped[8];
-
-          // Strict per-finger visibility: BOTH tip and joint must be in-camera, and tip must be cleanly inside the display
-          const thumbVisible =
-            isLandmarkInCamera(lm[4], 0.035) &&
-            isLandmarkInCamera(lm[3], 0.015) &&
-            isPointInDisplay(thumb, 10);
-
-          const indexVisible =
-            isLandmarkInCamera(lm[8], 0.035) &&
-            isLandmarkInCamera(lm[7], 0.015) &&
-            isPointInDisplay(index, 10);
+          const thumbVisible = isLandmarkInCamera(lm[4], 0.03) && isLandmarkInCamera(lm[3], 0.015) && isPointInDisplay(thumb, 8);
+          const indexVisible = isLandmarkInCamera(lm[8], 0.03) && isLandmarkInCamera(lm[7], 0.015) && isPointInDisplay(index, 8);
 
           const pinchPx = Math.hypot((lm[4].x - lm[8].x) * tr.vw, (lm[4].y - lm[8].y) * tr.vh);
           const pinchScreenPx = Math.hypot(thumb.x - index.x, thumb.y - index.y);
           const palmScreenPx = palmPx * tr.scale;
           const ratio = (thumbVisible && indexVisible) ? (pinchPx / Math.max(12, palmPx)) : 2.0;
 
+          // Anti-fist pinch geometry check (no palm gesture detection!)
+          const dIdxTipW = Math.hypot(lm[8].x - lm[0].x, lm[8].y - lm[0].y);
+          const dIdxMcpW = Math.hypot(lm[5].x - lm[0].x, lm[5].y - lm[0].y);
+          const dThumbIdxTip = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+          const dThumbIdxMcp = Math.hypot(lm[4].x - lm[5].x, lm[4].y - lm[5].y);
+          const zGap = Math.abs((lm[4].z || 0) - (lm[8].z || 0));
+          const pinchGeoValid = !isHandDown && dIdxTipW > dIdxMcpW * 1.05 && zGap < 0.10 && dThumbIdxTip < dThumbIdxMcp * 0.90;
+
           detections.push({
-            thumb,
-            index,
-            thumbVisible,
-            indexVisible,
+            thumb, index, thumbVisible, indexVisible, isHandDown, pinchGeoValid,
             pinchX: (thumb.x + index.x) * 0.5,
             pinchY: (thumb.y + index.y) * 0.5,
-            palmX: anchorX,
-            palmY: anchorY,
-            ratio,
-            pinchScreenPx,
-            palmScreenPx,
+            palmX, palmY,
+            ratio, pinchScreenPx, palmScreenPx,
             landmarks: mapped,
             lmVisible
           });
         }
 
-        liveHandCount = detections.length;
-
-        if (cameraReady) {
-          if (liveHandCount === 0) setStatus('ok', 'Hand Tracking Live');
-          else if (liveHandCount === 1) setStatus('ok', '1 Hand Detected');
-          else setStatus('ok', '2 Hands Detected');
-        }
-
-        for (const actor of handActors.values()) {
-          actor.seenInLatestFrame = false;
-        }
+        for (const actor of handActors.values()) actor.seenInLatestFrame = false;
 
         const existing = Array.from(handActors.values());
         const usedActorIds = new Set();
         const usedDetIdx = new Set();
         const pairs = [];
-
         for (let i = 0; i < detections.length; i++) {
           for (const actor of existing) {
             const dist = Math.hypot(detections[i].palmX - actor.palmX, detections[i].palmY - actor.palmY);
-            if (dist < Math.max(cw, ch) * 0.38) {
-              pairs.push({ i, actor, dist });
-            }
+            if (dist < Math.max(cw, ch) * 0.38) pairs.push({ i, actor, dist });
           }
         }
         pairs.sort((a, b) => a.dist - b.dist);
@@ -1253,17 +1078,18 @@
           matched.set(p.i, p.actor);
         }
 
-        const maxJump = Math.max(cw, ch) * 0.26;
+        const maxJump = Math.max(cw, ch) * 0.25;
 
         for (let i = 0; i < detections.length; i++) {
           const det = detections[i];
           let actor = matched.get(i);
+          if (det.isHandDown && !(actor && actor.isPinching)) continue;
+
           if (!actor) {
             const id = `hand-${nextHandUid++}`;
             const bothVis = det.thumbVisible && det.indexVisible;
             actor = {
               id,
-              kind: 'hand',
               x: det.index.x, y: det.index.y,
               prevX: det.index.x, prevY: det.index.y,
               thumbX: det.thumb.x, thumbY: det.thumb.y,
@@ -1273,19 +1099,15 @@
               pinchX: det.pinchX, pinchY: det.pinchY,
               palmX: det.palmX, palmY: det.palmY,
               pinchRatio: det.ratio,
-              speedPxPerSec: 0,
               rawPinch: false,
               pinchStartAt: 0,
               isPinching: false,
-              wasPinching: false,
               lastPinchTime: 0,
               bornAt: now,
               framesSeen: 1,
               lastSeen: now,
               seenInLatestFrame: true,
-              unprocessedMove: false,
-              teleported: true,
-              grab: null,
+              unprocessedFlick: false,
               landmarks: det.landmarks,
               lmVisible: det.lmVisible
             };
@@ -1293,68 +1115,57 @@
             continue;
           }
 
-          const frameDt = Math.max(0.016, Math.min(0.12, (now - actor.lastSeen) / 1000));
           const indexJustAppeared = det.indexVisible && !actor.indexVisible;
           const thumbJustAppeared = det.thumbVisible && !actor.thumbVisible;
-
+          const rawPalmJump = Math.hypot(det.palmX - actor.palmX, det.palmY - actor.palmY);
           const rawIndexJump = Math.hypot(det.index.x - actor.x, det.index.y - actor.y);
           const rawThumbJump = Math.hypot(det.thumb.x - actor.thumbX, det.thumb.y - actor.thumbY);
-          const rawPinchJump = Math.hypot(det.pinchX - actor.pinchX, det.pinchY - actor.pinchY);
 
           actor.prevX = actor.x;
           actor.prevY = actor.y;
 
-          // Snap cleanly when a finger first enters the display so it doesn't streak across the screen
+          actor.palmX = smoothCoord(actor.palmX, det.palmX, rawPalmJump, 0.34, 0.86);
+          actor.palmY = smoothCoord(actor.palmY, det.palmY, rawPalmJump, 0.34, 0.86);
+
           if (indexJustAppeared) {
-            actor.x = det.index.x;
-            actor.y = det.index.y;
-            actor.prevX = det.index.x;
-            actor.prevY = det.index.y;
+            actor.x = det.index.x; actor.y = det.index.y;
+            actor.prevX = actor.x; actor.prevY = actor.y;
           } else if (det.indexVisible) {
-            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.28, 0.80);
-            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.28, 0.80);
+            actor.x = smoothCoord(actor.x, det.index.x, rawIndexJump, 0.32, 0.88);
+            actor.y = smoothCoord(actor.y, det.index.y, rawIndexJump, 0.32, 0.88);
           }
 
           if (thumbJustAppeared) {
-            actor.thumbX = det.thumb.x;
-            actor.thumbY = det.thumb.y;
+            actor.thumbX = det.thumb.x; actor.thumbY = det.thumb.y;
           } else if (det.thumbVisible) {
-            actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.28, 0.80);
-            actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.28, 0.80);
+            actor.thumbX = smoothCoord(actor.thumbX, det.thumb.x, rawThumbJump, 0.32, 0.86);
+            actor.thumbY = smoothCoord(actor.thumbY, det.thumb.y, rawThumbJump, 0.32, 0.86);
           }
 
           if (det.thumbVisible && det.indexVisible) {
-            if (indexJustAppeared || thumbJustAppeared) {
-              actor.pinchX = det.pinchX;
-              actor.pinchY = det.pinchY;
-            } else {
-              actor.pinchX = smoothCoord(actor.pinchX, det.pinchX, rawPinchJump, 0.30, 0.72);
-              actor.pinchY = smoothCoord(actor.pinchY, det.pinchY, rawPinchJump, 0.30, 0.72);
-            }
+            actor.pinchX = (actor.x + actor.thumbX) * 0.5;
+            actor.pinchY = (actor.y + actor.thumbY) * 0.5;
           }
 
-          actor.palmX = det.palmX;
-          actor.palmY = det.palmY;
+          const teleported = indexJustAppeared || rawIndexJump > maxJump;
+          actor.unprocessedFlick = det.indexVisible && !teleported;
           actor.thumbVisible = det.thumbVisible;
           actor.indexVisible = det.indexVisible;
           actor.landmarks = det.landmarks;
           actor.lmVisible = det.lmVisible;
-
-          const movedDist = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY);
-          actor.teleported = indexJustAppeared || !det.indexVisible || rawIndexJump > maxJump;
-          actor.speedPxPerSec = actor.teleported ? 0 : movedDist / frameDt;
-          actor.unprocessedMove = det.indexVisible && !actor.teleported;
           actor.framesSeen += 1;
           actor.lastSeen = now;
           actor.seenInLatestFrame = true;
 
-          const bothPinchFingersVisible = det.thumbVisible && det.indexVisible;
-          const isWarmedUp = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
+          // Edge-safe Pinch Detection ONLY (zero open-palm tracking)
+          const bothVis = det.thumbVisible && det.indexVisible;
+          const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 2;
 
-          if (!bothPinchFingersVisible) {
-            // Never initiate or maintain a fake pinch when thumb or index is off-screen
-            actor.pinchFingersVisibleSince = 0;
-            actor.pinchRatio = 2.0;
+          if (!bothVis || (!actor.isPinching && !det.pinchGeoValid)) {
+            if (!bothVis) {
+              actor.pinchFingersVisibleSince = 0;
+              actor.pinchRatio = 2.0;
+            }
             actor.rawPinch = false;
             actor.pinchStartAt = 0;
             if (actor.isPinching && now - actor.lastPinchTime > EDGE_PINCH_RELEASE_MS) {
@@ -1367,762 +1178,495 @@
             } else {
               actor.pinchRatio = actor.pinchRatio * 0.35 + det.ratio * 0.65;
             }
+            const stable = (now - actor.pinchFingersVisibleSince) >= FINGER_EDGE_STABLE_MS;
+            const withinDist = det.pinchScreenPx < Math.min(62, det.palmScreenPx * 0.46);
 
-            const fingersStable = (now - actor.pinchFingersVisibleSince) >= FINGER_EDGE_STABLE_MS;
-            const withinScreenPinchDist = det.pinchScreenPx < Math.min(62, det.palmScreenPx * 0.44);
-
-            if (!actor.rawPinch && actor.pinchRatio < PINCH_ENTER_RATIO && withinScreenPinchDist) {
+            if (!actor.rawPinch && actor.pinchRatio < pinchEnterRatio && withinDist && det.pinchGeoValid) {
               actor.rawPinch = true;
               actor.pinchStartAt = now;
-            } else if (actor.rawPinch && (actor.pinchRatio > PINCH_EXIT_RATIO || !withinScreenPinchDist)) {
+            } else if (actor.rawPinch && (actor.pinchRatio > pinchExitRatio || !withinDist)) {
               actor.rawPinch = false;
               actor.pinchStartAt = 0;
             }
 
-            if (actor.rawPinch && isWarmedUp && fingersStable) {
+            if (actor.rawPinch && warmed && stable) {
               if (!actor.isPinching && now - actor.pinchStartAt >= PINCH_ENTER_DEBOUNCE_MS) {
                 actor.isPinching = true;
               }
-              if (actor.isPinching) {
-                actor.lastPinchTime = now;
-              }
+              if (actor.isPinching) actor.lastPinchTime = now;
             } else if (actor.isPinching && now - actor.lastPinchTime > PINCH_GRACE_MS) {
               actor.isPinching = false;
             }
           }
         }
 
-        if (liveHandCount < 2) {
-          cancelHandCreation();
-        }
-
         for (const [id, actor] of handActors.entries()) {
-          if (!actor.seenInLatestFrame && now - actor.lastSeen > 220) {
-            releaseActor(actor, true);
+          if (!actor.seenInLatestFrame && now - actor.lastSeen > 160) {
             handActors.delete(id);
           }
         }
+
+        if (cameraReady) {
+          const count = handActors.size;
+          setStatus('ok', count === 0 ? 'LIVE' : `${count}H`);
+        }
       }
 
-      // ---------- TOUCH / POINTER INPUT ----------
+      // ---------- TOUCH INPUT (FALLBACK + HOME CORNER HOLD) ----------
       canvas.addEventListener('pointerdown', (e) => {
         if (document.body.classList.contains('drawer-open')) return;
         ensureAudio();
         canvas.setPointerCapture(e.pointerId);
-        const now = performance.now();
-        const id = `touch-${e.pointerId}`;
-        touchActors.set(id, {
-          id,
-          kind: 'touch',
+        activeTouches.set(e.pointerId, {
           x: e.clientX, y: e.clientY,
           prevX: e.clientX, prevY: e.clientY,
-          pinchX: e.clientX, pinchY: e.clientY,
-          palmX: e.clientX, palmY: e.clientY,
-          thumbVisible: true,
-          indexVisible: true,
-          speedPxPerSec: 0,
-          isPinching: true,
-          wasPinching: false,
-          bornAt: now,
-          framesSeen: 2,
-          seenInLatestFrame: true,
-          unprocessedMove: false,
-          teleported: false,
-          grab: null,
-          lastSeen: now
+          unprocessedFlick: false
         });
       });
 
       canvas.addEventListener('pointermove', (e) => {
-        const actor = touchActors.get(`touch-${e.pointerId}`);
-        if (!actor) return;
-        const now = performance.now();
-        const dt = Math.max(0.008, Math.min(0.1, (now - actor.lastSeen) / 1000));
-        actor.prevX = actor.x;
-        actor.prevY = actor.y;
-        actor.x = e.clientX;
-        actor.y = e.clientY;
-        actor.pinchX = e.clientX;
-        actor.pinchY = e.clientY;
-        actor.palmX = e.clientX;
-        actor.palmY = e.clientY;
-        actor.speedPxPerSec = Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY) / dt;
-        actor.unprocessedMove = true;
-        actor.lastSeen = now;
+        const t = activeTouches.get(e.pointerId);
+        if (!t) return;
+        t.prevX = t.x;
+        t.prevY = t.y;
+        t.x = e.clientX;
+        t.y = e.clientY;
+        t.unprocessedFlick = true;
       });
 
-      function handlePointerEnd(e) {
-        const id = `touch-${e.pointerId}`;
-        const actor = touchActors.get(id);
-        if (!actor) return;
-        actor.isPinching = false;
-        releaseActor(actor, false);
-        touchActors.delete(id);
+      function endTouch(e) {
+        const tid = `touch-${e.pointerId}`;
+        endGrabs.delete(tid);
+        if (homePinch.sourceId === tid) {
+          homePinch.active = false;
+          homePinch.sourceId = null;
+          homePinch.progress = 0;
+        }
+        activeTouches.delete(e.pointerId);
       }
+      canvas.addEventListener('pointerup', endTouch);
+      canvas.addEventListener('pointercancel', endTouch);
 
-      canvas.addEventListener('pointerup', handlePointerEnd);
-      canvas.addEventListener('pointercancel', handlePointerEnd);
+      // ---------- INTERACTION & STRING PHYSICS ----------
+      function updateApp(dt, now) {
+        miniQuat = qNorm(qMul(qFromAxisAngle(0.18, 0.98, 0.08, dt * 0.72), miniQuat));
+        if (homePinch.warpRing > 0) homePinch.warpRing = Math.max(0, homePinch.warpRing - dt * 2.4);
 
-      function getAllActors() {
-        const arr = [];
-        if (settings.mode === 'hand') {
-          for (const a of handActors.values()) arr.push(a);
-        }
-        for (const a of touchActors.values()) arr.push(a);
-        return arr;
-      }
+        const homeBtn = getHomeButton();
+        const hands = settings.mode === 'hand' ? Array.from(handActors.values()) : [];
 
-      // ---------- INTERACTION LOGIC ----------
-      function findEndpointClaim(actor, pivotPartnerOnly = false) {
-        const baseRadius = actor.kind === 'hand' ? 56 : 48;
-        const pivotPartnerRadius = actor.kind === 'hand' ? 86 : 68;
-        const claimed = new Set();
-        const partnerStrings = new Set();
-
-        for (const other of getAllActors()) {
-          if (other.id !== actor.id && other.kind === actor.kind && other.grab && other.grab.type === 'endpoint') {
-            claimed.add(`${other.grab.stringId}:${other.grab.end}`);
-            partnerStrings.add(other.grab.stringId);
+        // 1. CORNER HOME BUTTON — STRICT 1.8s PINCH HOLD (NO PALM RECOGNITION)
+        let homePincher = null;
+        for (const a of hands) {
+          if (a.isPinching && Math.hypot(a.pinchX - homeBtn.x, a.pinchY - homeBtn.y) <= homeBtn.r + 22) {
+            homePincher = { id: a.id };
+            break;
           }
         }
-
-        const clamped = clampPoint(actor.pinchX, actor.pinchY);
-        let best = null;
-        let bestScore = Infinity;
-
-        for (const s of strings) {
-          const isPartnerString = partnerStrings.has(s.id);
-          if (pivotPartnerOnly && !isPartnerString) continue;
-
-          const ends = [
-            { end: 'a', x: s.ax, y: s.ay },
-            { end: 'b', x: s.bx, y: s.by }
-          ];
-          const allowedRadius = isPartnerString ? pivotPartnerRadius : baseRadius;
-
-          for (const ep of ends) {
-            if (claimed.has(`${s.id}:${ep.end}`)) continue;
-            const dRaw = Math.hypot(actor.pinchX - ep.x, actor.pinchY - ep.y);
-            const dClamped = Math.hypot(clamped.x - ep.x, clamped.y - ep.y);
-            const d = Math.min(dRaw, dClamped);
-
-            if (d <= allowedRadius) {
-              const score = isPartnerString ? d * 0.45 : d;
-              if (score < bestScore) {
-                bestScore = score;
-                best = { stringId: s.id, end: ep.end, x: ep.x, y: ep.y, isPartnerString };
-              }
-            }
-          }
-        }
-        return best;
-      }
-
-      function releaseActor(actor, fromExpiry = false) {
-        if (!actor.grab) return;
-
-        if (actor.grab.type === 'endpoint') {
-          const s = strings.find(st => st.id === actor.grab.stringId);
-          if (s && s.inDeleteZone && !fromExpiry) {
-            deleteString(s);
-          }
-        } else if (actor.grab.type === 'create' && createPreview && createPreview.kind === actor.kind) {
-          const canCommit = !fromExpiry && (
-            actor.kind === 'touch' || (actor.kind === 'hand' && liveHandCount >= 2 && actor.thumbVisible && actor.indexVisible)
-          );
-
-          if (canCommit) {
-            const len = Math.hypot(createPreview.bx - createPreview.ax, createPreview.by - createPreview.ay);
-            if (len >= settings.deleteDist + 16) {
-              const ns = createString(createPreview.ax, createPreview.ay, createPreview.bx, createPreview.by, strings.length);
-              const mx = (ns.ax + ns.bx) * 0.5;
-              const my = (ns.ay + ns.by) * 0.5;
-              playCreateSfx(lengthToPitch(len).freq);
-              pluckString(ns, mx, my, 0.55);
-            }
-          }
-
-          for (const other of getAllActors()) {
-            if (other.id !== actor.id && other.kind === actor.kind && other.grab && other.grab.type === 'create') {
-              other.grab = { type: 'consumed' };
-            }
-          }
-          createPreview = null;
-          handCreateHoldSec = 0;
-        }
-        actor.grab = null;
-      }
-
-      function updateInteractions(dt) {
-        const now = performance.now();
-        let anyWallHit = false;
-
-        if (settings.mode === 'hand' && now - lastHandFrameTime > 450) {
-          liveHandCount = 0;
-          cancelHandCreation();
-        }
-
-        const actors = getAllActors();
-
-        // 1. Pinch enter / exit + mid-pivot magnet grab
-        for (const actor of actors) {
-          if (actor.isPinching && !actor.wasPinching) {
-            const ep = findEndpointClaim(actor, false);
-            if (ep) {
-              actor.grab = { type: 'endpoint', stringId: ep.stringId, end: ep.end };
-              vibrate(ep.isPartnerString ? 14 : 10);
-              if (ep.isPartnerString) {
-                rings.push({ x: ep.x, y: ep.y, r: 10, maxR: 48, alpha: 0.9, color: '#22d3ee' });
-              }
-            } else {
-              actor.grab = { type: 'empty' };
-            }
-          } else if (actor.isPinching && actor.grab && actor.grab.type === 'empty') {
-            if (actor.kind === 'hand' || actor.speedPxPerSec < 850) {
-              const ep = findEndpointClaim(actor, true);
-              if (ep) {
-                actor.grab = { type: 'endpoint', stringId: ep.stringId, end: ep.end };
-                vibrate(14);
-                rings.push({ x: ep.x, y: ep.y, r: 10, maxR: 48, alpha: 0.9, color: '#22d3ee' });
-              }
-            }
-          } else if (!actor.isPinching && actor.wasPinching) {
-            releaseActor(actor, false);
-          }
-          actor.wasPinching = actor.isPinching;
-        }
-
-        // 2. Endpoint manipulation
-        const stringsToDelete = [];
-        for (const s of strings) {
-          let actorA = null;
-          let actorB = null;
-          for (const a of actors) {
-            if (a.isPinching && a.grab && a.grab.type === 'endpoint' && a.grab.stringId === s.id) {
-              if (a.grab.end === 'a') actorA = a;
-              if (a.grab.end === 'b') actorB = a;
-            }
-          }
-
-          const validPair = actorA && actorB && actorA.id !== actorB.id && actorA.kind === actorB.kind;
-
-          if (validPair) {
-            s.bothGrabbed = true;
-            s.singleGrabEnd = null;
-            s.singleGrabActor = null;
-            s.pivotLen = null;
-
-            const targetA = clampPoint(actorA.pinchX, actorA.pinchY);
-            const targetB = clampPoint(actorB.pinchX, actorB.pinchY);
-            if (targetA.hit || targetB.hit) anyWallHit = true;
-
-            s.ax += (targetA.x - s.ax) * 0.45;
-            s.ay += (targetA.y - s.ay) * 0.45;
-            s.bx += (targetB.x - s.bx) * 0.45;
-            s.by += (targetB.y - s.by) * 0.45;
-            clampStringToBounds(s);
-
-            const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
-            const rawHandDist = Math.hypot(actorA.pinchX - actorB.pinchX, actorA.pinchY - actorB.pinchY);
-            const pitch = lengthToPitch(len);
-
-            if (pitch.midi !== s.lastMidi && len >= settings.deleteDist) {
-              s.lastMidi = pitch.midi;
-              playTick(pitch.freq);
-              notePill.textContent = pitch.name;
-              vibrate(6);
-            }
-
-            if (len < settings.deleteDist && rawHandDist < settings.deleteDist + 18) {
-              s.inDeleteZone = true;
-              s.deleteTimer += dt;
-              s.deleteProgress = Math.min(1, s.deleteTimer / DELETE_HOLD_SEC);
-              if (s.deleteTimer >= DELETE_HOLD_SEC) {
-                stringsToDelete.push(s);
-              }
-            } else {
-              s.inDeleteZone = false;
-              s.deleteTimer = 0;
-              s.deleteProgress = 0;
-            }
-          } else if (actorA || actorB) {
-            const movingEnd = actorA ? 'a' : 'b';
-            const activeActor = actorA || actorB;
-
-            if (s.singleGrabEnd !== movingEnd || s.pivotLen === null) {
-              s.pivotLen = Math.max(settings.deleteDist + 12, Math.hypot(s.bx - s.ax, s.by - s.ay));
-            }
-
-            s.bothGrabbed = false;
-            s.singleGrabEnd = movingEnd;
-            s.singleGrabActor = activeActor;
-            s.inDeleteZone = false;
-            s.deleteTimer = 0;
-            s.deleteProgress = 0;
-
-            const pivotX = movingEnd === 'a' ? s.bx : s.ax;
-            const pivotY = movingEnd === 'a' ? s.by : s.ay;
-            const curX = movingEnd === 'a' ? s.ax : s.bx;
-            const curY = movingEnd === 'a' ? s.ay : s.by;
-
-            const clampedHand = clampPoint(activeActor.pinchX, activeActor.pinchY);
-            if (clampedHand.hit) anyWallHit = true;
-
-            const dx = clampedHand.x - pivotX;
-            const dy = clampedHand.y - pivotY;
-            if (Math.hypot(dx, dy) > 16) {
-              const targetAngle = Math.atan2(dy, dx);
-              const curAngle = Math.atan2(curY - pivotY, curX - pivotX);
-              let diff = targetAngle - curAngle;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-              const nextAngle = curAngle + diff * 0.42;
-
-              const rawMx = pivotX + Math.cos(nextAngle) * s.pivotLen;
-              const rawMy = pivotY + Math.sin(nextAngle) * s.pivotLen;
-              const clampedM = clampPoint(rawMx, rawMy);
-
-              const shiftX = clampedM.x - rawMx;
-              const shiftY = clampedM.y - rawMy;
-              if (clampedM.hit) anyWallHit = true;
-
-              const clampedP = clampPoint(pivotX + shiftX, pivotY + shiftY);
-              const finalM = clampPoint(
-                clampedP.x + Math.cos(nextAngle) * s.pivotLen,
-                clampedP.y + Math.sin(nextAngle) * s.pivotLen
-              );
-              if (finalM.hit || clampedP.hit) anyWallHit = true;
-
-              if (movingEnd === 'a') {
-                s.ax = finalM.x; s.ay = finalM.y;
-                s.bx = clampedP.x; s.by = clampedP.y;
-              } else {
-                s.bx = finalM.x; s.by = finalM.y;
-                s.ax = clampedP.x; s.ay = clampedP.y;
-              }
-            }
-            clampStringToBounds(s);
-          } else {
-            s.bothGrabbed = false;
-            s.singleGrabEnd = null;
-            s.singleGrabActor = null;
-            s.pivotLen = null;
-            s.inDeleteZone = false;
-            s.deleteTimer = 0;
-            s.deleteProgress = 0;
-            clampStringToBounds(s);
-          }
-        }
-        stringsToDelete.forEach(deleteString);
-
-        // 3. String Creation — STRICTLY 2 live hands with visible thumbs & index fingers, or 2 fingers
-        const emptyHands = Array.from(handActors.values()).filter(
-          a => a.seenInLatestFrame && a.thumbVisible && a.indexVisible && a.isPinching &&
-               a.grab && (a.grab.type === 'empty' || a.grab.type === 'create')
-        );
-        const emptyTouches = Array.from(touchActors.values()).filter(
-          a => a.isPinching && a.grab && (a.grab.type === 'empty' || a.grab.type === 'create')
-        );
-
-        let handCreateReady = false;
-        if (settings.mode === 'hand' && liveHandCount >= 2 && emptyHands.length >= 2) {
-          const [h1, h2] = emptyHands;
-          const palmDist = Math.hypot(h1.palmX - h2.palmX, h1.palmY - h2.palmY);
-          if (palmDist >= MIN_TWO_HAND_PALM_DIST) {
-            handCreateReady = true;
-            handCreateHoldSec += dt;
-            if (handCreateHoldSec >= CREATE_CONFIRM_SEC) {
-              h1.grab.type = 'create';
-              h2.grab.type = 'create';
-              const p1 = clampPoint(h1.pinchX, h1.pinchY);
-              const p2 = clampPoint(h2.pinchX, h2.pinchY);
-              if (p1.hit || p2.hit) anyWallHit = true;
-              createPreview = {
-                kind: 'hand',
-                ax: p1.x, ay: p1.y,
-                bx: p2.x, by: p2.y
-              };
+        // Touch-hold fallback on corner Home orb
+        if (!homePincher) {
+          for (const [pid, t] of activeTouches.entries()) {
+            if (Math.hypot(t.x - homeBtn.x, t.y - homeBtn.y) <= homeBtn.r + 14) {
+              homePincher = { id: `touch-${pid}` };
+              break;
             }
           }
         }
 
-        if (!handCreateReady) {
-          handCreateHoldSec = 0;
-          if (createPreview && createPreview.kind === 'hand') {
-            cancelHandCreation();
+        if (homePincher && !homePinch.warping) {
+          if (!homePinch.active || homePinch.sourceId !== homePincher.id) {
+            homePinch.active = true;
+            homePinch.sourceId = homePincher.id;
+            homePinch.startAt = now;
+            homePinch.progress = 0;
+            // Release any string grab owned by this pincher
+            endGrabs.delete(homePincher.id);
+            playUiTone(380, 440, 0.08, 0.08, 'sine');
           }
+          const elapsed = now - homePinch.startAt;
+          homePinch.progress = Math.min(1, elapsed / HOME_PINCH_HOLD_MS);
+          if (homePinch.progress >= 1) {
+            triggerReturnHome();
+          }
+        } else if (!homePinch.warping) {
+          homePinch.active = false;
+          homePinch.sourceId = null;
+          homePinch.progress = Math.max(0, homePinch.progress - dt * 5);
         }
 
-        if (!createPreview || createPreview.kind === 'touch') {
-          if (emptyTouches.length >= 2) {
-            const [t1, t2] = emptyTouches;
-            t1.grab.type = 'create';
-            t2.grab.type = 'create';
-            const p1 = clampPoint(t1.pinchX, t1.pinchY);
-            const p2 = clampPoint(t2.pinchX, t2.pinchY);
-            if (p1.hit || p2.hit) anyWallHit = true;
-            createPreview = {
-              kind: 'touch',
-              ax: p1.x, ay: p1.y,
-              bx: p2.x, by: p2.y
-            };
-          } else if (createPreview && createPreview.kind === 'touch') {
-            createPreview = null;
+        // Gather active pinchers (excluding any hand currently holding the corner Home orb)
+        const pinchers = [];
+        for (const a of hands) {
+          if (a.isPinching && a.id !== homePinch.sourceId) {
+            pinchers.push({ id: a.id, x: a.pinchX, y: a.pinchY });
           }
         }
+        if (settings.mode === 'touch') {
+          for (const [pid, t] of activeTouches.entries()) {
+            const tid = `touch-${pid}`;
+            if (tid !== homePinch.sourceId) pinchers.push({ id: tid, x: t.x, y: t.y });
+          }
+        }
+        const pincherMap = new Map(pinchers.map(p => [p.id, p]));
 
-        wallGlowAlpha += ((anyWallHit ? 0.65 : 0) - wallGlowAlpha) * Math.min(1, dt * 10);
-
-        // 4. Swipe & Fling plucking (only when index is actually visible in display)
-        const sensFactor = 1.65 - settings.sensitivity * 0.11;
-        const swipeMinSpeed = 160 * sensFactor;
-        const flingMinSpeed = 880 * sensFactor;
-
-        for (const actor of actors) {
-          if (!actor.unprocessedMove) continue;
-          actor.unprocessedMove = false;
-
-          const busy = actor.grab && (actor.grab.type === 'endpoint' || actor.grab.type === 'create');
-          if (busy || actor.teleported) {
-            actor.prevX = actor.x;
-            actor.prevY = actor.y;
+        // 2. STRICT TWO-END PINCH CONTROLS (MOVE / COLLAPSE-TO-DELETE)
+        for (const [srcId, grab] of Array.from(endGrabs.entries())) {
+          const ptr = pincherMap.get(srcId);
+          const str = strings.find(s => s.id === grab.strId);
+          if (!ptr || !str || settings.locked) {
+            endGrabs.delete(srcId);
             continue;
           }
+          if (grab.end === 1) { str.x1 = ptr.x; str.y1 = ptr.y; }
+          else { str.x2 = ptr.x; str.y2 = ptr.y; }
 
-          if (actor.kind === 'hand') {
-            const warmed = (now - actor.bornAt >= HAND_WARMUP_MS) && actor.framesSeen >= 3;
-            if (!warmed || !actor.indexVisible || actor.isPinching || actor.rawPinch) {
-              actor.prevX = actor.x;
-              actor.prevY = actor.y;
+          // Check collapse-to-delete (ends pinched together)
+          const len = Math.hypot(str.x2 - str.x1, str.y2 - str.y1);
+          if (len < 56) {
+            if (!grab.collapseStartAt) grab.collapseStartAt = now;
+            if (now - grab.collapseStartAt >= 160) {
+              deleteString(str.id, (str.x1 + str.x2) * 0.5, (str.y1 + str.y2) * 0.5);
               continue;
             }
+          } else {
+            grab.collapseStartAt = 0;
           }
+        }
 
-          let bestFlingStr = null;
-          let bestFlingHit = null;
-          let bestFlingDist = 66;
-
-          for (const s of strings) {
-            if (s.bothGrabbed || s.singleGrabEnd) continue;
-            const lastPluck = s.cooldowns.get(actor.id) || 0;
-            if (now - lastPluck < 175) continue;
-
-            const hit = segIntersect(actor.prevX, actor.prevY, actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
-            if (hit && actor.speedPxPerSec >= swipeMinSpeed) {
-              s.cooldowns.set(actor.id, now);
-              pluckString(s, hit.x, hit.y, Math.min(1, actor.speedPxPerSec / 1150));
-              continue;
+        // Try acquiring new endpoint grabs for free pinchers (when strings are unlocked)
+        if (!settings.locked) {
+          for (const p of pinchers) {
+            if (endGrabs.has(p.id)) continue;
+            let bestStr = null, bestEnd = 0, bestDist = 42;
+            for (const str of strings) {
+              const d1 = Math.hypot(p.x - str.x1, p.y - str.y1);
+              const d2 = Math.hypot(p.x - str.x2, p.y - str.y2);
+              if (d1 < bestDist) { bestDist = d1; bestStr = str; bestEnd = 1; }
+              if (d2 < bestDist) { bestDist = d2; bestStr = str; bestEnd = 2; }
             }
-
-            if (actor.kind === 'hand' && actor.speedPxPerSec >= flingMinSpeed) {
-              const near = distToSegment(actor.x, actor.y, s.ax, s.ay, s.bx, s.by);
-              if (near.dist < bestFlingDist) {
-                bestFlingDist = near.dist;
-                bestFlingStr = s;
-                bestFlingHit = near;
+            if (bestStr) {
+              // Ensure no other hand already owns the exact same endpoint
+              const taken = Array.from(endGrabs.values()).some(g => g.strId === bestStr.id && g.end === bestEnd);
+              if (!taken) {
+                endGrabs.set(p.id, { strId: bestStr.id, end: bestEnd, collapseStartAt: 0 });
+                playUiTone(340, 460, 0.06, 0.09, 'triangle');
+                vibrate(10);
               }
             }
           }
+        }
 
-          if (bestFlingStr && bestFlingHit) {
-            bestFlingStr.cooldowns.set(actor.id, now);
-            pluckString(bestFlingStr, bestFlingHit.x, bestFlingHit.y, Math.min(1, actor.speedPxPerSec / 1500));
+        // 3. TWO-HAND PINCH-TO-CREATE NEW STRING
+        const freePinchers = pinchers.filter(p => !endGrabs.has(p.id));
+        if (!settings.locked && freePinchers.length >= 2) {
+          const pA = freePinchers[0];
+          const pB = freePinchers[1];
+          const span = Math.hypot(pB.x - pA.x, pB.y - pA.y);
+          if (span > 55) {
+            if (!creator.active) {
+              creator.active = true;
+              playUiTone(300, 480, 0.09, 0.1, 'sine');
+              vibrate(12);
+            }
+            creator.idA = pA.id;
+            creator.idB = pB.id;
+            creator.x1 = pA.x; creator.y1 = pA.y;
+            creator.x2 = pB.x; creator.y2 = pB.y;
           }
+        } else if (creator.active) {
+          const span = Math.hypot(creator.x2 - creator.x1, creator.y2 - creator.y1);
+          if (span >= 68 && strings.length < 12) {
+            const newStr = {
+              id: nextStrId++,
+              x1: creator.x1, y1: creator.y1,
+              x2: creator.x2, y2: creator.y2,
+              vibAmp: 12,
+              vibPhase: 0,
+              vibPos: 0.5,
+              glow: 1,
+              lastPluckAt: now
+            };
+            strings.push(newStr);
+            playStringNote(computeStringFreq(newStr, 0.5), 0.75);
+            vibrate([10, 18, 10]);
+          }
+          creator.active = false;
+        }
 
-          actor.prevX = actor.x;
-          actor.prevY = actor.y;
+        // 4. FLICK-TO-PLUCK (NON-PINCHING INDEX FINGERS + TOUCH SWIPES)
+        for (const a of hands) {
+          if (!a.unprocessedFlick) continue;
+          a.unprocessedFlick = false;
+          if (a.isPinching || !a.indexVisible) continue;
+          const spd = Math.hypot(a.x - a.prevX, a.y - a.prevY);
+          if (spd < 2.2) continue;
+          for (const str of strings) {
+            const hit = segIntersect(a.prevX, a.prevY, a.x, a.y, str.x1, str.y1, str.x2, str.y2);
+            if (hit) pluckString(str, hit.u, spd, now);
+          }
+        }
+
+        if (settings.mode === 'touch') {
+          for (const [pid, t] of activeTouches.entries()) {
+            if (!t.unprocessedFlick) continue;
+            t.unprocessedFlick = false;
+            const tid = `touch-${pid}`;
+            if (endGrabs.has(tid) || tid === homePinch.sourceId) continue;
+            const spd = Math.hypot(t.x - t.prevX, t.y - t.prevY);
+            if (spd < 2.0) continue;
+            for (const str of strings) {
+              const hit = segIntersect(t.prevX, t.prevY, t.x, t.y, str.x1, str.y1, str.x2, str.y2);
+              if (hit) pluckString(str, hit.u, spd, now);
+            }
+          }
+        }
+
+        // 5. STRING VIBRATION & SPARK DECAY
+        for (const str of strings) {
+          if (str.vibAmp > 0.08) {
+            str.vibPhase += dt * 44;
+            str.vibAmp *= Math.pow(0.08, dt);
+          } else {
+            str.vibAmp = 0;
+          }
+          str.glow = Math.max(0, str.glow - dt * 2.2);
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= Math.pow(0.15, dt);
+          sp.vy *= Math.pow(0.15, dt);
+          sp.life -= dt * 2.4;
+          if (sp.life <= 0) sparks.splice(i, 1);
         }
       }
 
-      // ---------- RENDER LOOP ----------
-      let lastFrameTime = performance.now();
-
+      // ---------- RENDERING ----------
       function drawBackground() {
-        ctx.fillStyle = '#040712';
+        const th = getTheme();
+        ctx.fillStyle = '#030611';
         ctx.fillRect(0, 0, cw, ch);
 
-        if (settings.mode === 'hand' && cameraReady && video.readyState >= 2) {
+        const camAlpha = (settings.camBrightness / 100) * 0.72;
+        if (settings.mode === 'hand' && cameraReady && video.readyState >= 2 && camAlpha > 0.01) {
           const tr = getVideoTransform();
           ctx.save();
           if (settings.facingMode === 'user') {
             ctx.translate(cw, 0);
             ctx.scale(-1, 1);
           }
-          ctx.globalAlpha = 0.52;
+          ctx.globalAlpha = camAlpha;
           ctx.drawImage(video, tr.offsetX, tr.offsetY, tr.drawW, tr.drawH);
           ctx.restore();
-
-          const grad = ctx.createRadialGradient(cw * 0.5, ch * 0.5, 40, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
-          grad.addColorStop(0, 'rgba(6, 14, 34, 0.34)');
-          grad.addColorStop(1, 'rgba(2, 6, 18, 0.78)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, cw, ch);
-        } else {
-          const grad = ctx.createRadialGradient(cw * 0.5, ch * 0.45, 20, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
-          grad.addColorStop(0, '#0b1633');
-          grad.addColorStop(1, '#030612');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, cw, ch);
-
-          ctx.strokeStyle = 'rgba(34, 211, 238, 0.065)';
-          ctx.lineWidth = 1;
-          const step = 42;
-          ctx.beginPath();
-          for (let x = (cw % step) * 0.5; x < cw; x += step) {
-            ctx.moveTo(x, 0); ctx.lineTo(x, ch);
-          }
-          for (let y = (ch % step) * 0.5; y < ch; y += step) {
-            ctx.moveTo(0, y); ctx.lineTo(cw, y);
-          }
-          ctx.stroke();
         }
 
-        if (wallGlowAlpha > 0.02) {
-          const b = getSafeBounds();
-          ctx.save();
-          ctx.setLineDash([8, 6]);
-          ctx.strokeStyle = `rgba(34, 211, 238, ${wallGlowAlpha * 0.55})`;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.roundRect(b.left - 8, b.top - 8, (b.right - b.left) + 16, (b.bottom - b.top) + 16, 14);
-          ctx.stroke();
-          ctx.restore();
-        }
+        const grad = ctx.createRadialGradient(cw * 0.5, ch * 0.5, 24, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
+        grad.addColorStop(0, rgba(th.pRgb, 0.10));
+        grad.addColorStop(0.65, 'rgba(3, 8, 22, 0.62)');
+        grad.addColorStop(1, 'rgba(2, 4, 12, 0.92)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, cw, ch);
       }
 
-      function drawStrings(dt, now) {
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
+      function drawStrings() {
+        const th = getTheme();
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
 
-        for (const s of strings) {
-          s.phase += dt * 42;
-          s.amp *= Math.pow(0.055, dt);
-          if (s.amp < 0.08) s.amp = 0;
-          s.glow = Math.max(0, s.glow - dt * 1.6);
-
-          const dx = s.bx - s.ax;
-          const dy = s.by - s.ay;
+        for (const str of strings) {
+          const dx = str.x2 - str.x1;
+          const dy = str.y2 - str.y1;
           const len = Math.hypot(dx, dy) || 1;
           const nx = -dy / len;
           const ny = dx / len;
-          const mx = (s.ax + s.bx) * 0.5;
-          const my = (s.ay + s.by) * 0.5;
-          const pitch = lengthToPitch(len);
+          const collapsing = len < 56;
 
-          let baseColor = `hsl(${s.hue}, 95%, 64%)`;
-          if (s.inDeleteZone) baseColor = '#ef4444';
-          else if (s.bothGrabbed) baseColor = '#38bdf8';
-          else if (s.singleGrabEnd) baseColor = '#f59e0b';
+          const waveOff = Math.sin(str.vibPhase) * str.vibAmp;
+          const mx = str.x1 + dx * str.vibPos + nx * waveOff;
+          const my = str.y1 + dy * str.vibPos + ny * waveOff;
 
-          if (s.singleGrabEnd) {
-            const px = s.singleGrabEnd === 'a' ? s.bx : s.ax;
-            const py = s.singleGrabEnd === 'a' ? s.by : s.ay;
-            ctx.save();
-            ctx.setLineDash([4, 6]);
-            ctx.strokeStyle = 'rgba(245, 158, 11, 0.22)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(px, py, len, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          if (settings.showHitZones && !s.bothGrabbed && !s.singleGrabEnd) {
-            const r = settings.mode === 'hand' ? 40 : 32;
-            ctx.save();
-            ctx.setLineDash([4, 5]);
-            ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(s.ax, s.ay, r, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(s.bx, s.by, r, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          const vib = Math.sin(s.phase) * s.amp;
-          const ctrlX = mx + nx * vib;
-          const ctrlY = my + ny * vib;
-
-          ctx.save();
+          // Outer glow beam
+          ctx.beginPath();
+          ctx.moveTo(str.x1, str.y1);
+          ctx.quadraticCurveTo(mx, my, str.x2, str.y2);
+          ctx.strokeStyle = collapsing
+            ? 'rgba(244, 63, 94, 0.85)'
+            : rgba(th.pRgb, 0.28 + str.glow * 0.45);
+          ctx.lineWidth = 7 + str.glow * 7;
           ctx.lineCap = 'round';
-
-          ctx.strokeStyle = baseColor;
-          ctx.shadowColor = baseColor;
-          ctx.shadowBlur = 16 + s.glow * 18;
-          ctx.globalAlpha = 0.45 + s.glow * 0.35;
-          ctx.lineWidth = 7 + s.glow * 3;
-          ctx.beginPath();
-          ctx.moveTo(s.ax, s.ay);
-          ctx.quadraticCurveTo(ctrlX, ctrlY, s.bx, s.by);
           ctx.stroke();
 
-          ctx.shadowBlur = 6;
-          ctx.globalAlpha = 1;
-          ctx.strokeStyle = s.inDeleteZone ? '#fecaca' : '#f0fdfa';
-          ctx.lineWidth = 2.2 + s.glow * 1.2;
+          // Crisp holographic core filament
           ctx.beginPath();
-          ctx.moveTo(s.ax, s.ay);
-          ctx.quadraticCurveTo(ctrlX, ctrlY, s.bx, s.by);
+          ctx.moveTo(str.x1, str.y1);
+          ctx.quadraticCurveTo(mx, my, str.x2, str.y2);
+          ctx.strokeStyle = collapsing
+            ? '#fda4af'
+            : str.glow > 0.2
+              ? `rgba(235, 252, 255, ${0.75 + str.glow * 0.25})`
+              : rgba(th.pRgb, 0.92);
+          ctx.lineWidth = 2 + str.glow * 1.6;
           ctx.stroke();
-          ctx.restore();
 
-          if (s.bothGrabbed && !s.inDeleteZone) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-            ctx.lineWidth = 1.2;
-            const ticks = Math.max(4, Math.floor(len / 28));
-            for (let i = 1; i < ticks; i++) {
-              const t = i / ticks;
-              const tx = s.ax + dx * t;
-              const ty = s.ay + dy * t;
-              ctx.beginPath();
-              ctx.moveTo(tx - nx * 5, ty - ny * 5);
-              ctx.lineTo(tx + nx * 5, ty + ny * 5);
-              ctx.stroke();
-            }
-            ctx.restore();
-          }
-
-          const drawEnd = (x, y, endKey) => {
-            const isHeld = s.bothGrabbed || s.singleGrabEnd === endKey;
-            const isPivotAnchor = s.singleGrabEnd && s.singleGrabEnd !== endKey;
-
-            ctx.save();
+          // Two-end pinch anchors
+          for (const [ex, ey] of [[str.x1, str.y1], [str.x2, str.y2]]) {
             ctx.beginPath();
-            ctx.arc(x, y, isHeld ? 10 : 7.5, 0, Math.PI * 2);
-            ctx.fillStyle = s.inDeleteZone ? '#ef4444' : isHeld ? '#fbbf24' : isPivotAnchor ? '#22d3ee' : baseColor;
-            ctx.shadowColor = ctx.fillStyle;
-            ctx.shadowBlur = isHeld || isPivotAnchor ? 16 : 10;
+            ctx.arc(ex, ey, settings.locked ? 6 : 11, 0, Math.PI * 2);
+            ctx.fillStyle = collapsing
+              ? 'rgba(244, 63, 94, 0.35)'
+              : settings.locked
+                ? rgba(th.sRgb, 0.28)
+                : rgba(th.pRgb, 0.16);
             ctx.fill();
-
-            ctx.beginPath();
-            ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-            ctx.fillStyle = '#ffffff';
-            ctx.fill();
-
-            if (isPivotAnchor) {
-              ctx.beginPath();
-              ctx.arc(x, y, 16 + pulse * 8, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(34, 211, 238, ${0.9 - pulse * 0.35})`;
-              ctx.lineWidth = 2.2;
-              ctx.stroke();
-
-              ctx.setLineDash([4, 5]);
-              ctx.beginPath();
-              ctx.arc(x, y, settings.mode === 'hand' ? 44 : 36, 0, Math.PI * 2);
-              ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
-              ctx.lineWidth = 1.2;
-              ctx.stroke();
-              ctx.setLineDash([]);
-
-              drawTag(x, y - 30, 'PIVOT · GRAB TO RESIZE', '#22d3ee');
-            }
-            ctx.restore();
-          };
-
-          drawEnd(s.ax, s.ay, 'a');
-          drawEnd(s.bx, s.by, 'b');
-
-          if (s.inDeleteZone) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(mx, my, 26, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(127, 29, 29, 0.78)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
-            ctx.lineWidth = 4;
+            ctx.strokeStyle = collapsing ? '#f43f5e' : (settings.locked ? rgba(th.sRgb, 0.7) : rgba(th.pRgb, 0.88));
+            ctx.lineWidth = 1.8;
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.arc(mx, my, 26, -Math.PI * 0.5, -Math.PI * 0.5 + s.deleteProgress * Math.PI * 2);
-            ctx.strokeStyle = '#ef4444';
-            ctx.lineWidth = 4.5;
-            ctx.stroke();
-
+            ctx.arc(ex, ey, 3.5, 0, Math.PI * 2);
             ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 18px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('✂', mx, my + 1);
-            ctx.restore();
-
-            drawTag(mx, my - 38, 'RELEASE OR HOLD TO DELETE', '#ef4444');
-          } else if (s.bothGrabbed) {
-            drawTag(mx, my - 22, `${pitch.name} · ${Math.round(pitch.freq)}Hz · ${Math.round(len)}px`, '#22d3ee');
-          } else if (s.singleGrabEnd) {
-            const deg = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360);
-            drawTag(mx, my - 22, `ROTATING · ${deg}° · ${pitch.name}`, '#f59e0b');
-          } else {
-            ctx.save();
-            ctx.font = '600 11px ui-monospace, monospace';
-            ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-            ctx.textAlign = 'center';
-            ctx.fillText(pitch.name, mx, my - 10);
-            ctx.restore();
+            ctx.fill();
           }
         }
+
+        // Live preview string during two-hand pinch-to-create
+        if (creator.active) {
+          ctx.beginPath();
+          ctx.moveTo(creator.x1, creator.y1);
+          ctx.lineTo(creator.x2, creator.y2);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          for (const [ex, ey] of [[creator.x1, creator.y1], [creator.x2, creator.y2]]) {
+            ctx.beginPath();
+            ctx.arc(ex, ey, 14, 0, Math.PI * 2);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+          }
+        }
+
+        // Pluck & delete sparks
+        for (const sp of sparks) {
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 2.5 * sp.life + 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = sp.color;
+          ctx.globalAlpha = Math.max(0, sp.life);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
-      function drawCreatePreview() {
-        if (!createPreview) return;
-        const { ax, ay, bx, by } = createPreview;
-        const len = Math.hypot(bx - ax, by - ay);
-        const mx = (ax + bx) * 0.5;
-        const my = (ay + by) * 0.5;
-        const valid = len >= settings.deleteDist + 16;
-        const color = valid ? '#10b981' : '#94a3b8';
+      // Corner Spinning Mini-Orb Home Button (Hardcoded 1.8s Pinch Hold)
+      function drawHomeCorner() {
+        const th = getTheme();
+        const hb = getHomeButton();
+        const prog = homePinch.progress;
+        const r = hb.r * (1 + prog * 0.12);
 
         ctx.save();
-        ctx.setLineDash([7, 6]);
-        ctx.strokeStyle = color;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = valid ? 16 : 4;
-        ctx.lineWidth = 3;
+        // Glassy circular tile
+        const bgGrad = ctx.createRadialGradient(hb.x, hb.y, r * 0.1, hb.x, hb.y, r);
+        bgGrad.addColorStop(0, rgba(th.pRgb, 0.16 + prog * 0.22));
+        bgGrad.addColorStop(1, 'rgba(6, 14, 34, 0.78)');
+        ctx.fillStyle = bgGrad;
         ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
+        ctx.arc(hb.x, hb.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = homePinch.active ? 'rgba(251, 191, 36, 0.92)' : rgba(th.pRgb, 0.48);
+        ctx.lineWidth = homePinch.active ? 2.4 : 1.5;
         ctx.stroke();
 
-        ctx.setLineDash([]);
-        [[ax, ay], [bx, by]].forEach(([x, y]) => {
-          ctx.beginPath();
-          ctx.arc(x, y, 8, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.fill();
-        });
-        ctx.restore();
+        // Miniature spinning geodesic orb inside
+        ctx.globalCompositeOperation = 'lighter';
+        const orbR = r * 0.56;
+        const fov = 240;
 
-        if (valid) {
-          const pitch = lengthToPitch(len);
-          drawTag(mx, my - 24, `NEW STRING · ${pitch.name} (${Math.round(pitch.freq)}Hz)`, '#10b981');
-        } else {
-          drawTag(mx, my - 24, 'PULL FURTHER APART', '#94a3b8');
+        const core = ctx.createRadialGradient(hb.x, hb.y, 1, hb.x, hb.y, orbR * 0.55);
+        core.addColorStop(0, 'rgba(255,255,255,0.92)');
+        core.addColorStop(0.42, rgba(th.pRgb, 0.68));
+        core.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(hb.x, hb.y, orbR * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pts = miniShell.verts.map(([vx, vy, vz]) => {
+          const [rx, ry, rz] = qRotateVec(miniQuat, vx, vy, vz);
+          const p = fov / (fov - rz * orbR * 0.9);
+          return { x: hb.x + rx * orbR * p, y: hb.y + ry * orbR * p, z: rz };
+        });
+
+        for (const [a, b] of miniShell.edges) {
+          const pa = pts[a], pb = pts[b];
+          const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
+          ctx.strokeStyle = rgba(th.pRgb, 0.16 + depth * 0.72);
+          ctx.lineWidth = 0.75 + depth * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
         }
+
+        // 1.8s Pinch Charge Arc + Live Countdown
+        if (prog > 0.01) {
+          ctx.beginPath();
+          ctx.arc(hb.x, hb.y, r + 7, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3.8;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = '#f59e0b';
+          ctx.shadowBlur = 16;
+          ctx.stroke();
+
+          ctx.shadowBlur = 0;
+          const rem = Math.max(0, (HOME_PINCH_HOLD_MS * (1 - prog)) / 1000).toFixed(1);
+          ctx.fillStyle = '#fef08a';
+          ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`HOME ${rem}s`, hb.x + r + 15, hb.y);
+        }
+
+        // Warp shockwave when returning Home
+        if (homePinch.warpRing > 0.01) {
+          const wr = (1 - homePinch.warpRing) * Math.hypot(cw, ch) * 0.6;
+          ctx.beginPath();
+          ctx.arc(hb.x, hb.y, wr, 0, Math.PI * 2);
+          ctx.strokeStyle = rgba(th.pRgb, homePinch.warpRing * 0.75);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       function drawFingerMarker(x, y, color, ringColor, letter) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(x, y, 14, 0, Math.PI * 2);
+        ctx.arc(x, y, 12, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(4, 9, 22, 0.55)';
         ctx.fill();
         ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(x, y, 7.5, 0, Math.PI * 2);
+        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 10;
         ctx.fill();
 
         if (letter) {
           ctx.shadowBlur = 0;
           ctx.fillStyle = '#040712';
-          ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(letter, x, y + 0.5);
@@ -2130,198 +1674,127 @@
         ctx.restore();
       }
 
-      function drawHandsAndPointers() {
-        for (const actor of getAllActors()) {
-          if (actor.kind === 'hand' && actor.landmarks && actor.landmarks.length === 21) {
-            const lm = actor.landmarks;
-            const vis = actor.lmVisible || [];
-            const otherBones = [
-              [5,9],[9,10],[10,11],[11,12],
-              [9,13],[13,14],[14,15],[15,16],
-              [13,17],[17,18],[18,19],[19,20],[0,17]
-            ];
-            const thumbBones = [[0,1],[1,2],[2,3],[3,4]];
-            const indexBones = [[0,5],[5,6],[6,7],[7,8]];
+      function drawHands() {
+        if (settings.mode !== 'hand') return;
+        const th = getTheme();
 
-            ctx.save();
-            // Only draw visible bones of other fingers (never guessed off-screen limbs)
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            for (const [a, b] of otherBones) {
-              if (!vis[a] || !vis[b]) continue;
-              ctx.moveTo(lm[a].x, lm[a].y);
-              ctx.lineTo(lm[b].x, lm[b].y);
-            }
-            ctx.stroke();
+        for (const actor of handActors.values()) {
+          if (!actor.landmarks || actor.landmarks.length !== 21) continue;
+          const lm = actor.landmarks;
+          const vis = actor.lmVisible || [];
+          const bones = [
+            [0,1],[1,2],[2,3],[3,4],
+            [0,5],[5,6],[6,7],[7,8],
+            [5,9],[9,10],[10,11],[11,12],
+            [9,13],[13,14],[14,15],[15,16],
+            [13,17],[17,18],[18,19],[19,20],[0,17]
+          ];
 
-            // Subtle dots on visible middle / ring / pinky tips so partial hands look accurate
-            for (const tipIdx of [12, 16, 20]) {
-              if (!vis[tipIdx]) continue;
-              ctx.beginPath();
-              ctx.arc(lm[tipIdx].x, lm[tipIdx].y, 4, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-              ctx.fill();
-            }
+          ctx.save();
+          ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.65)' : rgba(th.pRgb, 0.28);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (const [a, b] of bones) {
+            if (!vis[a] || !vis[b]) continue;
+            ctx.moveTo(lm[a].x, lm[a].y);
+            ctx.lineTo(lm[b].x, lm[b].y);
+          }
+          ctx.stroke();
 
-            // Visible Thumb chain only
-            if (actor.thumbVisible) {
-              ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.8)' : 'rgba(244, 114, 182, 0.78)';
-              ctx.lineWidth = 2.5;
-              ctx.beginPath();
-              for (const [a, b] of thumbBones) {
-                if (!vis[a] || !vis[b]) continue;
-                ctx.moveTo(lm[a].x, lm[a].y);
-                ctx.lineTo(lm[b].x, lm[b].y);
-              }
-              ctx.stroke();
-            }
-
-            // Visible Index chain only
-            if (actor.indexVisible) {
-              ctx.strokeStyle = actor.isPinching ? 'rgba(245, 158, 11, 0.8)' : 'rgba(34, 211, 238, 0.78)';
-              ctx.lineWidth = 2.5;
-              ctx.beginPath();
-              for (const [a, b] of indexBones) {
-                if (!vis[a] || !vis[b]) continue;
-                ctx.moveTo(lm[a].x, lm[a].y);
-                ctx.lineTo(lm[b].x, lm[b].y);
-              }
-              ctx.stroke();
-            }
-
-            const bothVisible = actor.thumbVisible && actor.indexVisible;
-
-            // Live pinch bridge ONLY when both thumb and index are genuinely visible in the display
-            if (bothVisible && actor.pinchRatio < 1.0) {
-              const closeness = Math.max(0, Math.min(1, (1.0 - actor.pinchRatio) / (1.0 - PINCH_ENTER_RATIO)));
-              ctx.save();
-              ctx.setLineDash(actor.isPinching ? [] : [5, 4]);
-              ctx.strokeStyle = actor.isPinching
-                ? 'rgba(251, 191, 36, 0.95)'
-                : `rgba(251, 191, 36, ${0.22 + closeness * 0.65})`;
-              ctx.lineWidth = actor.isPinching ? 3.5 : 1.6 + closeness * 1.4;
-              ctx.beginPath();
-              ctx.moveTo(actor.thumbX, actor.thumbY);
-              ctx.lineTo(actor.x, actor.y);
-              ctx.stroke();
-              ctx.restore();
-            }
-
-            // Fingertip markers rendered ONLY for fingers actually visible in the display
-            if (bothVisible && actor.isPinching) {
+          if (settings.showMarkers) {
+            const bothVis = actor.thumbVisible && actor.indexVisible;
+            if (bothVis && actor.isPinching) {
               drawFingerMarker(actor.x, actor.y, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'I');
               drawFingerMarker(actor.thumbX, actor.thumbY, '#f59e0b', 'rgba(251, 191, 36, 0.9)', 'T');
-
-              const cp = clampPoint(actor.pinchX, actor.pinchY);
               ctx.beginPath();
-              ctx.arc(cp.x, cp.y, 20, 0, Math.PI * 2);
+              ctx.arc(actor.pinchX, actor.pinchY, 17, 0, Math.PI * 2);
               ctx.strokeStyle = '#fbbf24';
-              ctx.shadowColor = '#f59e0b';
-              ctx.shadowBlur = 14;
-              ctx.lineWidth = 2.6;
+              ctx.lineWidth = 2.2;
               ctx.stroke();
             } else {
-              if (actor.indexVisible) {
-                drawFingerMarker(actor.x, actor.y, '#22d3ee', 'rgba(34, 211, 238, 0.85)', 'I');
-              }
-              if (actor.thumbVisible) {
-                drawFingerMarker(actor.thumbX, actor.thumbY, '#f472b6', 'rgba(244, 114, 182, 0.9)', 'T');
-              }
+              if (actor.indexVisible) drawFingerMarker(actor.x, actor.y, th.primary, rgba(th.pRgb, 0.85), 'I');
+              if (actor.thumbVisible) drawFingerMarker(actor.thumbX, actor.thumbY, '#f472b6', 'rgba(244, 114, 182, 0.85)', 'T');
             }
-            ctx.restore();
-          } else if (actor.kind === 'touch') {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(actor.x, actor.y, 18, 0, Math.PI * 2);
-            ctx.strokeStyle = actor.grab?.type === 'endpoint' ? '#f59e0b' : 'rgba(34, 211, 238, 0.7)';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.restore();
           }
-        }
-      }
-
-      function drawEffects(dt) {
-        for (let i = rings.length - 1; i >= 0; i--) {
-          const r = rings[i];
-          r.r += (r.maxR - r.r) * Math.min(1, dt * 7);
-          r.alpha -= dt * 1.9;
-          if (r.alpha <= 0) { rings.splice(i, 1); continue; }
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-          ctx.strokeStyle = r.color;
-          ctx.globalAlpha = Math.max(0, r.alpha);
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        for (let i = sparks.length - 1; i >= 0; i--) {
-          const p = sparks[i];
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.vx *= 0.94;
-          p.vy *= 0.94;
-          p.life -= dt;
-          if (p.life <= 0) { sparks.splice(i, 1); continue; }
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-          ctx.fillStyle = p.color;
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 8;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
           ctx.restore();
         }
       }
 
-      function drawTag(x, y, text, accent) {
-        ctx.save();
-        ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-        const padX = 8;
-        const w = ctx.measureText(text).width + padX * 2;
-        const h = 22;
-        const rx = Math.max(8, Math.min(cw - w - 8, x - w * 0.5));
-        const ry = Math.max(54, Math.min(ch - h - 8, y - h * 0.5));
-
-        ctx.fillStyle = 'rgba(4, 9, 22, 0.85)';
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(rx, ry, w, h, 99);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#f8fafc';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, rx + w * 0.5, ry + h * 0.5 + 0.5);
-        ctx.restore();
-      }
-
+      // ---------- MAIN LOOP ----------
+      let lastFrameTime = performance.now();
       function tick(now) {
         const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
         lastFrameTime = now;
 
-        if (settings.mode === 'hand' && cameraReady && handsDetector && !isSendingFrame && video.readyState >= 2) {
+        const minSendInterval = settings.batterySaver ? 52 : 0;
+        if (
+          settings.mode === 'hand' &&
+          cameraReady &&
+          handsDetector &&
+          !isSendingFrame &&
+          video.readyState >= 2 &&
+          (now - lastTrackerSendAt >= minSendInterval)
+        ) {
           isSendingFrame = true;
+          lastTrackerSendAt = now;
           handsDetector.send({ image: video }).catch(() => { isSendingFrame = false; });
         }
 
-        updateInteractions(dt);
+        updateApp(dt, now);
         drawBackground();
-        drawStrings(dt, now);
-        drawCreatePreview();
-        drawHandsAndPointers();
-        drawEffects(dt);
+        drawStrings();
+        drawHomeCorner();
+        drawHands();
 
         requestAnimationFrame(tick);
       }
 
-      // ---------- UI CONTROLS & EDGE DRAWER ----------
+      // ---------- DRAWER UI BINDINGS ----------
+      function buildButtons() {
+        presetGrid.innerHTML = '';
+        for (const [key, p] of Object.entries(PRESETS)) {
+          const b = document.createElement('button');
+          b.className = `btn ${settings.preset === key ? 'active' : ''}`;
+          b.textContent = p.name;
+          b.addEventListener('click', () => {
+            settings.preset = key;
+            presetVal.textContent = p.short;
+            saveSettings();
+            buildButtons();
+            playStringNote(330, 0.7);
+          });
+          presetGrid.appendChild(b);
+        }
+        presetVal.textContent = (PRESETS[settings.preset] || PRESETS.harp).short;
+
+        scaleGrid.innerHTML = '';
+        for (const [key, sc] of Object.entries(SCALES)) {
+          const b = document.createElement('button');
+          b.className = `btn ${settings.scale === key ? 'active' : ''}`;
+          b.textContent = sc.name;
+          b.addEventListener('click', () => {
+            settings.scale = key;
+            scaleVal.textContent = sc.name;
+            saveSettings();
+            buildButtons();
+            playUiTone(440, 560, 0.1, 0.1);
+          });
+          scaleGrid.appendChild(b);
+        }
+        scaleVal.textContent = (SCALES[settings.scale] || SCALES.majorPent).name;
+      }
+
+      function setMode(mode) {
+        settings.mode = mode;
+        const isHand = mode === 'hand';
+        modeHandBtn.classList.toggle('active', isHand);
+        modeTouchBtn.classList.toggle('active', !isHand);
+        modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
+        saveSettings();
+        if (isHand) startCamera();
+        else { stopCamera(); setStatus('ok', 'TOUCH'); }
+      }
+
       function openDrawer() { document.body.classList.add('drawer-open'); }
       function closeDrawer() { document.body.classList.remove('drawer-open'); }
 
@@ -2332,103 +1805,80 @@
       let edgeStartX = null;
       edgeHandle.addEventListener('pointerdown', (e) => { edgeStartX = e.clientX; });
       edgeHandle.addEventListener('pointermove', (e) => {
-        if (edgeStartX !== null && edgeStartX - e.clientX > 22) {
-          edgeStartX = null;
-          openDrawer();
-        }
+        if (edgeStartX !== null && edgeStartX - e.clientX > 22) { edgeStartX = null; openDrawer(); }
       });
       edgeHandle.addEventListener('pointerup', () => { edgeStartX = null; });
 
       let drawerStartX = null;
       drawer.addEventListener('touchstart', (e) => { drawerStartX = e.touches[0].clientX; }, { passive: true });
       drawer.addEventListener('touchmove', (e) => {
-        if (drawerStartX !== null && e.touches[0].clientX - drawerStartX > 48) {
-          drawerStartX = null;
-          closeDrawer();
-        }
+        if (drawerStartX !== null && e.touches[0].clientX - drawerStartX > 48) { drawerStartX = null; closeDrawer(); }
       }, { passive: true });
 
-      function setMode(mode) {
-        settings.mode = mode;
-        const isHand = mode === 'hand';
-        modeHandBtn.classList.toggle('active', isHand);
-        modeTouchBtn.classList.toggle('active', !isHand);
-        modeBadge.textContent = isHand ? 'HAND' : 'TOUCH';
-        bottomHint.textContent = isHand
-          ? 'Cyan [I] = Index • Pink [T] = Thumb • Both must be in view to pinch'
-          : 'Touch 1 end to pivot • Touch other end anytime to resize • 2 fingers to create';
-
-        if (isHand) {
-          startCamera();
-        } else {
-          stopCamera();
-          hideCamBanner();
-          setStatus('ok', 'Touch Mode');
-        }
+      function updatePinchSensLabel() {
+        const v = settings.pinchSensitivity;
+        pinchSensVal.textContent = v <= 3 ? 'Strict' : v <= 7 ? 'Normal' : 'Sensitive';
       }
+      pinchSensSlider.value = settings.pinchSensitivity;
+      updatePinchSensLabel();
+      pinchSensSlider.addEventListener('input', (e) => {
+        settings.pinchSensitivity = Number(e.target.value);
+        updatePinchSensLabel();
+        saveSettings();
+      });
+
+      volSlider.value = settings.volume;
+      volVal.textContent = settings.volume === 0 ? 'Muted' : `${settings.volume}%`;
+      volSlider.addEventListener('input', (e) => {
+        settings.volume = Number(e.target.value);
+        volVal.textContent = settings.volume === 0 ? 'Muted' : `${settings.volume}%`;
+        if (masterGain) masterGain.gain.value = settings.volume / 100;
+        saveSettings();
+      });
 
       modeHandBtn.addEventListener('click', () => setMode('hand'));
       modeTouchBtn.addEventListener('click', () => setMode('touch'));
-      useTouchBtn.addEventListener('click', () => setMode('touch'));
-      retryCamBtn.addEventListener('click', () => startCamera());
 
+      flipCamBtn.textContent = `Flip Camera: ${settings.facingMode === 'user' ? 'Front' : 'Rear'}`;
       flipCamBtn.addEventListener('click', () => {
         settings.facingMode = settings.facingMode === 'user' ? 'environment' : 'user';
-        flipCamBtn.textContent = `Flip Camera: ${settings.facingMode === 'user' ? 'Front (Selfie)' : 'Rear (Back)'}`;
+        flipCamBtn.textContent = `Flip Camera: ${settings.facingMode === 'user' ? 'Front' : 'Rear'}`;
+        saveSettings();
         if (settings.mode === 'hand') startCamera();
       });
 
-      scaleSelect.addEventListener('change', (e) => { settings.scale = e.target.value; });
-      synthSelect.addEventListener('change', (e) => { settings.synth = e.target.value; });
-
-      sensSlider.addEventListener('input', (e) => {
-        settings.sensitivity = Number(e.target.value);
-        const v = settings.sensitivity;
-        sensVal.textContent = v <= 3 ? 'Low' : v <= 7 ? 'Medium' : 'High';
+      lockStringsToggle.checked = settings.locked;
+      lockStringsToggle.addEventListener('change', (e) => {
+        settings.locked = e.target.checked;
+        if (settings.locked) { endGrabs.clear(); creator.active = false; }
+        saveSettings();
       });
 
-      delDistSlider.addEventListener('input', (e) => {
-        settings.deleteDist = Number(e.target.value);
-        delDistVal.textContent = `${settings.deleteDist}px`;
-      });
+      markersToggle.checked = settings.showMarkers;
+      markersToggle.addEventListener('change', (e) => { settings.showMarkers = e.target.checked; saveSettings(); });
 
-      hitZonesToggle.addEventListener('change', (e) => {
-        settings.showHitZones = e.target.checked;
-      });
+      hapticsToggle.checked = settings.haptics;
+      hapticsToggle.addEventListener('change', (e) => { settings.haptics = e.target.checked; saveSettings(); });
 
-      addStrBtn.addEventListener('click', addRandomString);
-      resetStrBtn.addEventListener('click', resetStarterStrings);
-      clearStrBtn.addEventListener('click', () => {
-        strings = [];
-        updateCountPill();
-      });
+      resetStringsBtn.addEventListener('click', () => { spawnStarterHarp(); playUiTone(380, 580, 0.14, 0.12); closeDrawer(); });
+      clearStringsBtn.addEventListener('click', () => { strings = []; endGrabs.clear(); playUiTone(240, 120, 0.14, 0.12); closeDrawer(); });
 
-      // ---------- RESIZE & INIT ----------
+      // ---------- RESIZE & BOOT ----------
       function resize() {
-        const oldW = cw || window.innerWidth;
-        const oldH = ch || window.innerHeight;
         cw = window.innerWidth;
         ch = window.innerHeight;
         dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.floor(cw * dpr);
         canvas.height = Math.floor(ch * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        if (strings.length > 0 && oldW > 0 && oldH > 0) {
-          const sx = cw / oldW;
-          const sy = ch / oldH;
-          for (const s of strings) {
-            s.ax *= sx; s.ay *= sy;
-            s.bx *= sx; s.by *= sy;
-            clampStringToBounds(s);
-          }
-        }
       }
 
       window.addEventListener('resize', resize);
+      applyThemeCSS();
+      buildButtons();
       resize();
-      resetStarterStrings();
-      startCamera();
+      spawnStarterHarp();
+      setMode(settings.mode);
       requestAnimationFrame(tick);
     })();
   </script>
